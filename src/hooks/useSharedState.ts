@@ -212,10 +212,21 @@ export function useSharedState(
           applyState(parseRoomState(data.state) ?? defaultState(defaultCategoriesRef.current))
           ensureMembership(data.id as string)
         } else if (shouldCreateRef.current) {
+          // Use the server-verified session here instead of the userId prop —
+          // that prop can still reflect a stale render when this fires right
+          // after a redirect (e.g. Google OAuth), and a created_by that
+          // doesn't match the live session gets rejected by RLS.
+          const { data: { user: authUser } } = await supabase!.auth.getUser()
+          if (cancelled) return
+          if (!authUser) {
+            setError('Du verkar inte vara inloggad längre. Ladda om sidan och logga in igen.')
+            setLoading(false)
+            return
+          }
           const fresh = readCache(roomCode!) ?? defaultState(defaultCategoriesRef.current)
           const { data: created, error: createError } = await supabase!
             .from('veckoplanen_rooms')
-            .insert({ code: roomCode, state: fresh, created_by: userIdRef.current ?? null, name: initialRoomNameRef.current })
+            .insert({ code: roomCode, state: fresh, created_by: authUser?.id ?? null, name: initialRoomNameRef.current })
             .select()
             .single()
           if (cancelled) return
