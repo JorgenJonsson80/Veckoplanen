@@ -31,7 +31,7 @@ function saveRecentRoom(userId: string, sess: Session) {
   localStorage.setItem(key, JSON.stringify(rooms.slice(0, 5)))
 }
 
-export function useAppState(user: User | null) {
+export function useAppState(user: User | null, authLoading = false) {
   const [session, setSession] = useState<Session | null>(() => {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') }
     catch { return null }
@@ -46,7 +46,8 @@ export function useAppState(user: User | null) {
     DEFAULT_CATEGORIES,
     user?.id ?? null,
     session?.mode !== 'join',
-    session?.roomName ?? null
+    session?.roomName ?? null,
+    authLoading
   )
 
   function handleStart(sess: Session) {

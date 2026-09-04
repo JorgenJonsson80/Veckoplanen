@@ -116,7 +116,8 @@ export function useSharedState(
   defaultCategories: Category[],
   userId: string | null | undefined,
   shouldCreate = true,
-  initialRoomName: string | null = null
+  initialRoomName: string | null = null,
+  authLoading = false
 ) {
   const [state, setState] = useState<RoomState | null>(() => {
     if (!roomCode) return null
@@ -167,6 +168,11 @@ export function useSharedState(
       setLoading(false)
       return
     }
+
+    // Wait for the Supabase auth session to finish resolving (e.g. right
+    // after an OAuth redirect) before touching RLS-protected tables —
+    // otherwise requests race ahead as the `anon` role and get rejected.
+    if (authLoading) return
 
     let cancelled = false
 
@@ -250,7 +256,7 @@ export function useSharedState(
       if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
       if (writeDebounceRef.current) clearTimeout(writeDebounceRef.current)
     }
-  }, [roomCode])
+  }, [roomCode, authLoading])
 
   async function ensureMembership(roomId: string): Promise<void> {
     if (!supabase) return

@@ -30,7 +30,7 @@ const Loading = () => (
 
 export default function App() {
   const { user, loading: authLoading, isRecovery, signInWithPassword, signUp, signInWithMagicLink, resetPassword, updatePassword, signInWithGoogle, signOut } = useAuth()
-  const app = useAppState(user ?? null)
+  const app = useAppState(user ?? null, authLoading)
 
   const pendingJoinCode = (() => {
     const match = window.location.pathname.match(/^\/join\/([A-Z0-9]{8})$/i)
