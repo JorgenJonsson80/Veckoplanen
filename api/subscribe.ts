@@ -15,7 +15,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const { error } = await supabase
-    .from('push_subscriptions')
+    .from('veckoplanen_push_subscriptions')
     .upsert(
       { room_code: roomCode, endpoint: subscription.endpoint, subscription },
       { onConflict: 'endpoint' }

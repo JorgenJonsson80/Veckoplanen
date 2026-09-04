@@ -8,7 +8,7 @@ async function findUniqueCode(): Promise<string> {
   if (!supabase) return generateRoomCode()
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode()
-    const { data } = await supabase.from('rooms').select('code').eq('code', code).maybeSingle()
+    const { data } = await supabase.from('veckoplanen_rooms').select('code').eq('code', code).maybeSingle()
     if (!data) return code
   }
   return generateRoomCode()

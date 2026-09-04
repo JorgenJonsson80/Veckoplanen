@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let offset = 0
   while (true) {
     const { data, error } = await supabase
-      .from('rooms')
+      .from('veckoplanen_rooms')
       .select('code, state')
       .range(offset, offset + PAGE_SIZE - 1)
     if (error) return res.status(500).json({ error: error.message })
@@ -50,7 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!meal) return
 
       const { data: subs } = await supabase
-        .from('push_subscriptions')
+        .from('veckoplanen_push_subscriptions')
         .select('subscription')
         .eq('room_code', room.code)
 
@@ -70,7 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .catch(() => {
               // Expired or invalid subscription — remove it
               supabase
-                .from('push_subscriptions')
+                .from('veckoplanen_push_subscriptions')
                 .delete()
                 .eq('endpoint', subscription.endpoint)
                 .then(() => {})

@@ -24,7 +24,7 @@ async function findUniqueCode(): Promise<string> {
   if (!supabase) return generateRoomCode()
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = generateRoomCode()
-    const { data } = await supabase.from('rooms').select('code').eq('code', code).maybeSingle()
+    const { data } = await supabase.from('veckoplanen_rooms').select('code').eq('code', code).maybeSingle()
     if (!data) return code
   }
   return generateRoomCode()
@@ -57,7 +57,7 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
   useEffect(() => {
     if (!supabase) { setRoomsLoading(false); return }
     supabase
-      .from('rooms')
+      .from('veckoplanen_rooms')
       .select('id, code, created_by, name')
       .then(({ data }) => { setAllRooms(data ?? []); setRoomsLoading(false) })
   }, [])
@@ -88,8 +88,8 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
 
   async function handleDeleteRoom(room: SupabaseRoom) {
     if (!supabase) return
-    await supabase.from('room_members').delete().eq('room_id', room.id)
-    await supabase.from('rooms').delete().eq('id', room.id)
+    await supabase.from('veckoplanen_room_members').delete().eq('room_id', room.id)
+    await supabase.from('veckoplanen_rooms').delete().eq('id', room.id)
     setAllRooms(prev => prev.filter(r => r.id !== room.id))
     const updated = recent.filter(r => r.roomCode !== room.code)
     setRecent(updated)
@@ -108,7 +108,7 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
     if (trimmed === (room.name ?? '')) return
     setAllRooms(prev => prev.map(r => r.id === room.id ? { ...r, name: trimmed || null } : r))
     if (!supabase) return
-    await supabase.from('rooms').update({ name: trimmed || null }).eq('id', room.id)
+    await supabase.from('veckoplanen_rooms').update({ name: trimmed || null }).eq('id', room.id)
   }
 
   function handleStart() {

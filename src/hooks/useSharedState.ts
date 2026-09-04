@@ -174,7 +174,7 @@ export function useSharedState(
       try {
         if (!shouldCreateRef.current) {
           const { data: joinedRows, error: joinError } = await supabase!
-            .rpc('join_room_by_code', { join_code: roomCode, display_name: userNameRef.current })
+            .rpc('veckoplanen_join_room_by_code', { join_code: roomCode, display_name: userNameRef.current })
 
           if (cancelled) return
           if (joinError) throw joinError
@@ -192,7 +192,7 @@ export function useSharedState(
         }
 
         const { data, error: fetchError } = await supabase!
-          .from('rooms')
+          .from('veckoplanen_rooms')
           .select('*')
           .eq('code', roomCode)
           .maybeSingle()
@@ -208,7 +208,7 @@ export function useSharedState(
         } else if (shouldCreateRef.current) {
           const fresh = readCache(roomCode!) ?? defaultState(defaultCategoriesRef.current)
           const { data: created, error: createError } = await supabase!
-            .from('rooms')
+            .from('veckoplanen_rooms')
             .insert({ code: roomCode, state: fresh, created_by: userIdRef.current ?? null, name: initialRoomNameRef.current })
             .select()
             .single()
@@ -258,7 +258,7 @@ export function useSharedState(
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
       await supabase
-        .from('room_members')
+        .from('veckoplanen_room_members')
         .upsert(
           { room_id: roomId, user_id: user.id, display_name: userNameRef.current },
           { onConflict: 'room_id,user_id', ignoreDuplicates: true }
@@ -276,7 +276,7 @@ export function useSharedState(
       .channel(`room_${code}`)
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `code=eq.${code}` },
+        { event: 'UPDATE', schema: 'public', table: 'veckoplanen_rooms', filter: `code=eq.${code}` },
         (payload) => {
           const row = payload.new as { state: unknown; name?: string | null }
           const parsed = parseRoomState(row.state)
@@ -317,7 +317,7 @@ export function useSharedState(
         const attemptWrite = (isRetry: boolean) => {
           const current = latestStateRef.current
           if (!current) return
-          supabase!.from('rooms')
+          supabase!.from('veckoplanen_rooms')
             .update({ state: current })
             .eq('id', roomId)
             .then(({ error: writeError }) => {
@@ -355,7 +355,7 @@ export function useSharedState(
     const trimmed = newName.trim() || null
     setRoomName(trimmed)
     if (!supabase || !roomIdRef.current) return { error: null }
-    const { error: renameError } = await supabase.from('rooms').update({ name: trimmed }).eq('id', roomIdRef.current)
+    const { error: renameError } = await supabase.from('veckoplanen_rooms').update({ name: trimmed }).eq('id', roomIdRef.current)
     return { error: renameError }
   }
 
@@ -363,8 +363,8 @@ export function useSharedState(
     if (roomCode) localStorage.removeItem(cacheKey(roomCode))
     if (!supabase || !roomIdRef.current) return { error: null }
     try {
-      await supabase.from('room_members').delete().eq('room_id', roomIdRef.current)
-      const { error: delErr } = await supabase.from('rooms').delete().eq('id', roomIdRef.current)
+      await supabase.from('veckoplanen_room_members').delete().eq('room_id', roomIdRef.current)
+      const { error: delErr } = await supabase.from('veckoplanen_rooms').delete().eq('id', roomIdRef.current)
       if (delErr) throw delErr
       return { error: null }
     } catch (err) {
