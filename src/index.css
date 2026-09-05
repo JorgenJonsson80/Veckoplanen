@@ -76,6 +76,25 @@
   --color-warning:       #e65100;
 }
 
+/* Form controls don't inherit the theme by default — without this,
+   browsers render them with native (often OS dark-mode) colors, which
+   can end up as low-contrast dark text on a dark background. @layer base
+   keeps this overridable by any bg- or text- utility class already on a
+   given input (utilities layer wins over base regardless of source order). */
+@layer base {
+  input, textarea, select {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+  }
+}
+
+:root { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
 @keyframes celebrate-in {
   0%   { transform: translateY(-110%); opacity: 0; }
   12%  { transform: translateY(0);     opacity: 1; }

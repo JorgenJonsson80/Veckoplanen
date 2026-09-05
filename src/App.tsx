@@ -74,8 +74,10 @@ export default function App() {
       onSignInWithGoogle={signInWithGoogle}
     />
   )
+  const googleName: string = user.user_metadata?.full_name ?? user.user_metadata?.name ?? ''
+
   if (!app.session) {
-    if (isFirstTime) return <FirstRunSetup onStart={app.handleStart} initialJoinCode={pendingJoinCode} />
+    if (isFirstTime) return <FirstRunSetup onStart={app.handleStart} initialJoinCode={pendingJoinCode} defaultName={googleName} />
     return (
       <RoomSetup
         onStart={app.handleStart}
@@ -83,6 +85,7 @@ export default function App() {
         recentRooms={getRecentRooms(user.id)}
         recentRoomsKey={`veckoplanen_recent_rooms_${user.id}`}
         userId={user.id}
+        defaultName={googleName}
       />
     )
   }
@@ -95,6 +98,7 @@ export default function App() {
         recentRooms={getRecentRooms(user.id)}
         recentRoomsKey={`veckoplanen_recent_rooms_${user.id}`}
         userId={user.id}
+        defaultName={googleName}
       />
     )
   }

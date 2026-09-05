@@ -18,6 +18,7 @@ interface Props {
   recentRooms?: Session[]
   recentRoomsKey?: string | null
   userId?: string | null
+  defaultName?: string
 }
 
 async function findUniqueCode(): Promise<string> {
@@ -36,10 +37,10 @@ const MODE_OPTIONS = [
   { key: 'join', icon: Key, label: 'Gå med i rum', desc: 'Du har fått en kod av en familjemedlem.' },
 ] as const
 
-export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRooms = [], recentRoomsKey = null, userId }: Props) {
+export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRooms = [], recentRoomsKey = null, userId, defaultName = '' }: Props) {
   const [mode, setMode] = useState<'solo' | 'create' | 'join' | null>(initialJoinCode ? 'join' : null)
   const [recent, setRecent] = useState(recentRooms)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(defaultName)
   const [roomName, setRoomName] = useState('')
   const [joinCode, setJoinCode] = useState(initialJoinCode || '')
   const [generatedCode, setGeneratedCode] = useState('')

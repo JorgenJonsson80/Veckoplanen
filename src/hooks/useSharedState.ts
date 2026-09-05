@@ -15,6 +15,10 @@ const WEEKDAYS = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag',
 
 const SYNC_DEBOUNCE_MS = 500
 const SYNC_RETRY_DELAY_MS = 4000
+// Ignore realtime echoes of our own writes for a bit after each keystroke —
+// otherwise a write we just made can come back over postgres_changes and
+// clobber characters typed after that write was sent but before it returned.
+const SELF_ECHO_SUPPRESS_MS = 2500
 const MAX_ACTIVITY_LOG = 50
 const MAX_STATE_BYTES = 500_000
 const MAX_SAVED_WEEKS = 20
@@ -134,6 +138,7 @@ export function useSharedState(
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const writeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestStateRef = useRef<RoomState | null>(null)
+  const lastLocalEditRef = useRef(0)
   const userNameRef = useRef(userName)
   const defaultCategoriesRef = useRef(defaultCategories)
   const userIdRef = useRef(userId)
@@ -295,6 +300,7 @@ export function useSharedState(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'veckoplanen_rooms', filter: `code=eq.${code}` },
         (payload) => {
+          if (Date.now() - lastLocalEditRef.current < SELF_ECHO_SUPPRESS_MS) return
           const row = payload.new as { state: unknown; name?: string | null }
           const parsed = parseRoomState(row.state)
           if (parsed) applyState(parsed, code)
@@ -306,6 +312,7 @@ export function useSharedState(
   }
 
   const updateState: UpdateStateFn = useCallback((updater, activityEntry) => {
+    lastLocalEditRef.current = Date.now()
     setState(prev => {
       let next = typeof updater === 'function' ? updater(prev!) : updater
 

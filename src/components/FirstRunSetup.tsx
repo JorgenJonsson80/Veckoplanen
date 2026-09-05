@@ -19,11 +19,12 @@ type Step = 'name' | 'how' | 'family-create' | 'family-join'
 interface Props {
   onStart: (sess: Session) => void
   initialJoinCode?: string | null
+  defaultName?: string
 }
 
-export default function FirstRunSetup({ onStart, initialJoinCode }: Props) {
+export default function FirstRunSetup({ onStart, initialJoinCode, defaultName = '' }: Props) {
   const [step, setStep] = useState<Step>('name')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(defaultName)
   const [generatedCode, setGeneratedCode] = useState('')
   const [joinCode, setJoinCode] = useState(initialJoinCode || '')
   const [codeChecking, setCodeChecking] = useState(false)
