@@ -4,7 +4,8 @@ import webpush from 'web-push'
 
 webpush.setVapidDetails(
   `mailto:${process.env.VAPID_EMAIL}`,
-  process.env.VAPID_PUBLIC_KEY!,
+  // Same key the client subscribes with, so there's only one to configure
+  process.env.VITE_VAPID_PUBLIC_KEY!,
   process.env.VAPID_PRIVATE_KEY!
 )
 
@@ -67,13 +68,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           webpush
             .sendNotification(subscription, payload)
             .then(() => { sent++ })
-            .catch(() => {
-              // Expired or invalid subscription — remove it
-              supabase
+            .catch(async (err: { statusCode?: number }) => {
+              // Only 404/410 mean the subscription is gone. Anything else (outage,
+              // rate limit, bad key) must not unsubscribe people.
+              if (err.statusCode !== 404 && err.statusCode !== 410) {
+                console.error('Push-fel:', err.statusCode, err)
+                return
+              }
+              await supabase
                 .from('veckoplanen_push_subscriptions')
                 .delete()
                 .eq('endpoint', subscription.endpoint)
-                .then(() => {})
             })
         )
       )
