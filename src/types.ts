@@ -77,6 +77,15 @@ export interface SavedShoppingList {
   savedAt: string
 }
 
+// A suggestion for dinner, which someone planning the week can pick or dismiss
+export interface MealWish {
+  id: string
+  day: string
+  meal: string
+  by: string
+  time: string
+}
+
 export interface RoomState {
   // Set on every save and only ever increases. Lets a save detect that someone
   // else saved in the meantime. Missing in rooms last saved by older versions.
@@ -103,6 +112,7 @@ export interface RoomState {
   householdSize?: number
   mealPortions?: Record<string, number>
   ateOut?: AteOutEntry[]
+  mealWishes?: MealWish[]
   lastShoppingWeek?: string
 }
 

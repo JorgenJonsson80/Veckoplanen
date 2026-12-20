@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check, Star, X, Mic, Copy, Pencil, UtensilsCrossed, Users, Minus, Plus,
   RotateCcw, RefreshCw, Save, TriangleAlert, Trash2, Calendar, ChevronUp,
-  ChevronDown, Undo2, BookOpen,
+  ChevronDown, Undo2, BookOpen, Heart,
 } from 'lucide-react'
 import { WEEKDAYS } from '../hooks/useSharedState'
 import { compareWeeksDesc, getWeekLabel, getDateForWeekday } from '../utils/date'
@@ -30,6 +30,9 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
     resetMealPortion: onResetMealPortion,
     mealRotationSuggestions,
     setMeal: onSetMeal,
+    mealWishes,
+    acceptMealWish: onAcceptMealWish,
+    removeMealWish: onRemoveMealWish,
     saveMealPlan: onSaveMealPlan,
     loadMealPlan: onLoadMealPlan,
     saveFavoriteWeek: onSaveFavoriteWeek,
@@ -74,6 +77,8 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [showFavoriteWeekForm, setShowFavoriteWeekForm] = useState(false)
+  const [showFillWeek, setShowFillWeek] = useState(false)
+  const today = WEEKDAYS[(new Date().getDay() + 6) % 7]
   const [favoriteWeekName, setFavoriteWeekName] = useState('')
   const hasMeal = WEEKDAYS.some(d => meals[d])
   const favoriteRecipes = useMemo(
@@ -146,93 +151,99 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
     setShowFavoriteWeekForm(false)
   }
 
+  const fillWeek = (
+    <>
+        <div className="bg-surface rounded-xl px-3.5 py-3.5 mb-4 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div>
+              <h3 className="font-serif text-primary text-lg m-0">Snabbstart</h3>
+              <p className="text-secondary text-sm m-0 mt-1">
+                {favoriteRecipes.length >= 3 ? 'Bygg veckan från era favoriter.' : 'Välj 3-5 rätter så fyller vi veckan och listan.'}
+              </p>
+            </div>
+            <span className="text-xs text-secondary whitespace-nowrap mt-1">{quickMeals.length}/5 valda</span>
+          </div>
+          <div className="mb-3 rounded-lg bg-bg px-3 py-2 text-xs text-secondary flex flex-wrap gap-x-3 gap-y-1">
+            {budget != null ? <span>Budget: {budget} kr</span> : <span>Sätt budget i handlingslistan</span>}
+            {weeklySpend != null && <span>Senast: {weeklySpend} kr</span>}
+            {budgetSummary.averageSpend != null && <span>Snitt: {budgetSummary.averageSpend} kr</span>}
+            {bestFavoriteWeekSpend != null && <span>Billig favorit: ca {bestFavoriteWeekSpend} kr</span>}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+            {quickStartMeals.map(mealName => {
+              const selected = quickMeals.includes(mealName)
+              const isFavorite = favoriteRecipes.some(recipe => recipe.name === mealName)
+              return (
+                <button
+                  key={mealName}
+                  type="button"
+                  onClick={() => toggleQuickMeal(mealName)}
+                  className={`text-left px-3 py-2.5 rounded-lg border cursor-pointer font-[inherit] text-sm ${selected ? 'bg-primary text-white border-primary' : 'bg-bg text-primary border-border'}`}
+                >
+                  <span className="font-bold inline-flex items-center gap-1">{selected && <Check size={13} />}{mealName}</span>
+                  {isFavorite && <Star size={12} fill="currentColor" className={`ml-1.5 inline ${selected ? 'text-white/75' : 'text-secondary'}`} />}
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => onGenerateWeek(quickMeals)}
+            disabled={!canGenerateWeek}
+            className={`block w-full py-3 border-0 rounded-xl text-[15px] font-serif ${canGenerateWeek ? 'bg-primary text-white cursor-pointer' : 'bg-surface-muted text-text-muted cursor-default'}`}
+          >
+            Generera vecka
+          </button>
+        </div>
+
+        {favoriteWeeks.length > 0 && (
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-serif text-primary text-lg m-0">Favoritveckor</h3>
+              <span className="text-xs text-secondary">{favoriteWeeks.length} sparade</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              {favoriteWeeks.map(week => {
+                const mealCount = WEEKDAYS.filter(day => week.meals?.[day]).length
+                return (
+                  <div key={week.id} className="bg-surface rounded-xl px-3.5 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onLoadFavoriteWeek(week.id)}
+                        className="flex-1 bg-transparent border-0 p-0 cursor-pointer text-left"
+                      >
+                        <span className="block font-bold text-primary text-[15px]">{week.name}</span>
+                        <span className="block text-xs text-secondary mt-0.5">
+                          {mealCount} rätter
+                        </span>
+                      </button>
+                      {week.estimatedSpend != null && (
+                        <span className="shrink-0 rounded-full bg-bg px-2.5 py-1 text-xs font-bold text-primary">ca {week.estimatedSpend} kr</span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Ta bort favoritveckan ${week.name}`}
+                        onClick={() => onDeleteFavoriteWeek(week.id)}
+                        className="bg-bg border border-border rounded-md text-secondary cursor-pointer w-9 h-9 shrink-0 flex items-center justify-center"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+    </>
+  )
+
   return (
     <div>
       <h2 className="font-serif text-primary text-[22px] mb-4">Veckans matsedel</h2>
 
-      <div className="bg-surface rounded-xl px-3.5 py-3.5 mb-4 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
-            <h3 className="font-serif text-primary text-lg m-0">Snabbstart</h3>
-            <p className="text-secondary text-sm m-0 mt-1">
-              {favoriteRecipes.length >= 3 ? 'Bygg veckan från era favoriter.' : 'Välj 3-5 rätter så fyller vi veckan och listan.'}
-            </p>
-          </div>
-          <span className="text-xs text-secondary whitespace-nowrap mt-1">{quickMeals.length}/5 valda</span>
-        </div>
-        <div className="mb-3 rounded-lg bg-bg px-3 py-2 text-xs text-secondary flex flex-wrap gap-x-3 gap-y-1">
-          {budget != null ? <span>Budget: {budget} kr</span> : <span>Sätt budget i handlingslistan</span>}
-          {weeklySpend != null && <span>Senast: {weeklySpend} kr</span>}
-          {budgetSummary.averageSpend != null && <span>Snitt: {budgetSummary.averageSpend} kr</span>}
-          {bestFavoriteWeekSpend != null && <span>Billig favorit: ca {bestFavoriteWeekSpend} kr</span>}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-          {quickStartMeals.map(mealName => {
-            const selected = quickMeals.includes(mealName)
-            const isFavorite = favoriteRecipes.some(recipe => recipe.name === mealName)
-            return (
-              <button
-                key={mealName}
-                type="button"
-                onClick={() => toggleQuickMeal(mealName)}
-                className={`text-left px-3 py-2.5 rounded-lg border cursor-pointer font-[inherit] text-sm ${selected ? 'bg-primary text-white border-primary' : 'bg-bg text-primary border-border'}`}
-              >
-                <span className="font-bold inline-flex items-center gap-1">{selected && <Check size={13} />}{mealName}</span>
-                {isFavorite && <Star size={12} fill="currentColor" className={`ml-1.5 inline ${selected ? 'text-white/75' : 'text-secondary'}`} />}
-              </button>
-            )
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={() => onGenerateWeek(quickMeals)}
-          disabled={!canGenerateWeek}
-          className={`block w-full py-3 border-0 rounded-xl text-[15px] font-serif ${canGenerateWeek ? 'bg-primary text-white cursor-pointer' : 'bg-surface-muted text-text-muted cursor-default'}`}
-        >
-          Generera vecka
-        </button>
-      </div>
-
-      {favoriteWeeks.length > 0 && (
-        <div className="mb-4">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-serif text-primary text-lg m-0">Favoritveckor</h3>
-            <span className="text-xs text-secondary">{favoriteWeeks.length} sparade</span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {favoriteWeeks.map(week => {
-              const mealCount = WEEKDAYS.filter(day => week.meals?.[day]).length
-              return (
-                <div key={week.id} className="bg-surface rounded-xl px-3.5 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onLoadFavoriteWeek(week.id)}
-                      className="flex-1 bg-transparent border-0 p-0 cursor-pointer text-left"
-                    >
-                      <span className="block font-bold text-primary text-[15px]">{week.name}</span>
-                      <span className="block text-xs text-secondary mt-0.5">
-                        {mealCount} rätter
-                      </span>
-                    </button>
-                    {week.estimatedSpend != null && (
-                      <span className="shrink-0 rounded-full bg-bg px-2.5 py-1 text-xs font-bold text-primary">ca {week.estimatedSpend} kr</span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Ta bort favoritveckan ${week.name}`}
-                      onClick={() => onDeleteFavoriteWeek(week.id)}
-                      className="bg-bg border border-border rounded-md text-secondary cursor-pointer px-2 py-1 flex items-center"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {!hasMeal && fillWeek}
 
       {voiceError && (
         <p className="text-xs text-error bg-error/5 border border-error/20 rounded-lg px-3 py-2 mb-3">{voiceError}</p>
@@ -249,12 +260,17 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
         const isAteOutOpen = ateOutInput?.day === day
         const dayPortions = mealPortions[day] ?? householdSize
         const portionsCustomized = mealPortions[day] != null && mealPortions[day] !== householdSize
+        const isToday = day === today
+        const wishes = mealWishes.filter(w => w.day === day)
 
         return (
-          <div key={day} className="bg-surface rounded-xl px-3.5 py-3 mb-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
+          <div key={day} className={`bg-surface rounded-xl px-3.5 py-3 mb-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.07)] ${isToday ? 'border-2 border-primary' : ''}`} aria-current={isToday ? 'date' : undefined}>
             {/* Rad 1: dag-label + input + mikrofon */}
             <div className="flex items-center gap-2">
-              <span className="w-18 shrink-0 font-bold text-primary text-sm">{dayLabel}</span>
+              <span className="w-18 shrink-0 font-bold text-primary text-sm">
+                {dayLabel}
+                {isToday && <span className="block text-[11px] font-semibold text-secondary">Idag</span>}
+              </span>
               <div className="flex-1 relative min-w-0">
                 <input
                   className="w-full px-2.5 py-2 border border-border rounded-lg text-[15px] font-[inherit] box-border"
@@ -291,6 +307,23 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
                 )
               )}
             </div>
+
+            {wishes.map(wish => (
+              <div key={wish.id} className="mt-2 flex items-center gap-2 bg-bg-subtle rounded-lg pl-2.5 text-sm text-text">
+                <Heart size={14} className="text-secondary shrink-0" />
+                <span className="flex-1 min-w-0 py-1.5"><strong className="font-semibold">{wish.by || 'Någon'}</strong> önskar {wish.meal}</span>
+                <button
+                  onClick={() => onAcceptMealWish(wish)}
+                  aria-label={`Välj ${wish.meal} till ${day}`}
+                  className="shrink-0 px-3 py-1.5 bg-primary text-white border-0 rounded-lg text-xs font-semibold cursor-pointer"
+                >Välj</button>
+                <button
+                  onClick={() => onRemoveMealWish(wish.id)}
+                  aria-label={`Avböj önskan ${wish.meal}`}
+                  className="shrink-0 w-9 h-9 bg-transparent border-0 text-secondary cursor-pointer flex items-center justify-center"
+                ><X size={16} /></button>
+              </div>
+            ))}
 
             {/* Rad 2: åtgärdsknappar (visas när rätt eller åt-ute finns) */}
             {(mealValue || ateOutEntry) && (
@@ -381,23 +414,24 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
                 <div className="flex items-center gap-1">
                   <Users size={12} className="text-secondary" />
                   <button
-                    aria-label="Färre portioner"
+                    aria-label={`Färre portioner ${day}`}
                     onClick={() => onSetMealPortion(day, dayPortions - 1)}
-                    className="w-5 h-5 flex items-center justify-center bg-bg border border-border rounded text-primary cursor-pointer leading-none"
-                  ><Minus size={11} /></button>
+                    className="w-8 h-8 flex items-center justify-center bg-bg border border-border rounded-md text-primary cursor-pointer leading-none"
+                  ><Minus size={14} /></button>
                   <span className={`text-xs font-semibold w-5 text-center ${portionsCustomized ? 'text-primary' : 'text-secondary'}`}>{dayPortions}</span>
                   <button
-                    aria-label="Fler portioner"
+                    aria-label={`Fler portioner ${day}`}
                     onClick={() => onSetMealPortion(day, dayPortions + 1)}
-                    className="w-5 h-5 flex items-center justify-center bg-bg border border-border rounded text-primary cursor-pointer leading-none"
-                  ><Plus size={11} /></button>
+                    className="w-8 h-8 flex items-center justify-center bg-bg border border-border rounded-md text-primary cursor-pointer leading-none"
+                  ><Plus size={14} /></button>
                   <span className="text-xs text-secondary">port.</span>
                   {portionsCustomized && (
                     <button
                       onClick={() => onResetMealPortion(day)}
                       className="text-xs text-secondary bg-transparent border-0 cursor-pointer ml-0.5 p-0 underline flex items-center"
                       title={`Återställ till ${householdSize}`}
-                    ><RotateCcw size={12} /></button>
+                      aria-label={`Återställ till ${householdSize} portioner`}
+                    ><RotateCcw size={14} /></button>
                   )}
                 </div>
                 {recipe && (
@@ -436,6 +470,21 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {hasMeal && (
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-expanded={showFillWeek}
+            onClick={() => setShowFillWeek(v => !v)}
+            className="w-full py-3 px-4 bg-surface border border-border rounded-xl text-primary text-[15px] cursor-pointer flex items-center justify-between"
+          >
+            <span>Snabbstart{favoriteWeeks.length > 0 ? ' och favoritveckor' : ''}</span>
+            {showFillWeek ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+          {showFillWeek && <div className="mt-3">{fillWeek}</div>}
         </div>
       )}
 

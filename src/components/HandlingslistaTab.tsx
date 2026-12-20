@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   ClipboardList, Pencil, Check, Share2, TriangleAlert, CircleCheck, Trash2,
   Wallet, X, Lightbulb, BarChart3, UtensilsCrossed, ArrowUp, ArrowDown,
-  ShoppingCart, Package, ChevronUp, ChevronDown, Mic, PartyPopper, Sun,
+  ShoppingCart, Package, ChevronUp, ChevronDown, Mic, PartyPopper, Sun, Plus,
 } from 'lucide-react'
 import { compareWeeksDesc, getWeekLabel } from '../utils/date'
 import { useAppContext } from '../context/AppContext'
@@ -47,6 +47,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
   const [openListKey, setOpenListKey] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showBudgetEdit, setShowBudgetEdit] = useState(false)
+  const [openMore, setOpenMore] = useState<'kategori' | 'budget' | 'arkiv' | null>(null)
   const [budgetInput, setBudgetInput] = useState('')
   const [spendInput, setSpendInput] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
@@ -139,6 +140,11 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
 
   const storeBtnCls = (active: boolean) =>
     `shrink-0 px-3.5 py-1.5 rounded-full text-sm cursor-pointer border font-[inherit] whitespace-nowrap ${active ? 'bg-primary text-white border-primary' : 'bg-surface text-primary border-border'}`
+  const moreOptions = [
+    { key: 'kategori' as const, label: 'Lägg till med kategori', icon: Plus },
+    { key: 'budget' as const, label: budget != null ? `Budget ${budget} kr` : 'Budget och statistik', icon: Wallet },
+    ...(Object.keys(savedLists).length > 0 ? [{ key: 'arkiv' as const, label: 'Tidigare listor', icon: Package }] : []),
+  ]
   const budgetDelta = budget != null && weeklySpend != null ? weeklySpend - budget : null
   const previousDelta = budgetSummary.previous?.spend != null && weeklySpend != null ? weeklySpend - budgetSummary.previous.spend : null
 
@@ -215,69 +221,6 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
         </div>
       )}
 
-      {/* Budget-widget */}
-      {!showBudgetEdit && !budget && (
-        <button onClick={() => { setShowBudgetEdit(true); setBudgetInput(''); setSpendInput('') }} className="bg-transparent border-0 text-text-muted text-xs cursor-pointer p-0 pb-3 block">
-          + Lägg till budget (valfritt)
-        </button>
-      )}
-      {!showBudgetEdit && budget != null && (
-        <div className="flex items-center gap-2.5 mb-3.5 bg-surface rounded-xl px-3.5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-          <Wallet size={18} className="text-primary" />
-          <div className="flex-1">
-            {weeklySpend != null ? (
-              <>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className={`font-bold ${weeklySpend > budget ? 'text-error' : 'text-primary'}`}>{weeklySpend} kr</span>
-                  <span className="text-text-muted">av {budget} kr</span>
-                </div>
-                <div className="h-1.5 bg-bg-subtle rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-300 ${weeklySpend > budget ? 'bg-error' : 'bg-primary'}`}
-                    style={{ width: `${budget > 0 ? Math.min((weeklySpend / budget) * 100, 100) : 0}%` }}
-                  />
-                </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs text-secondary">
-                  {budgetDelta != null && (
-                    <span className={budgetDelta > 0 ? 'text-error' : 'text-primary'}>
-                      {budgetDelta > 0 ? `${budgetDelta} kr över budget` : `${Math.abs(budgetDelta)} kr under budget`}
-                    </span>
-                  )}
-                  {previousDelta != null && previousDelta !== 0 && (
-                    <span>{Math.abs(previousDelta)} kr {previousDelta > 0 ? 'mer' : 'mindre'} än förra veckan</span>
-                  )}
-                  {budgetSummary.averageSpend != null && (
-                    <span>Snitt 4 veckor: {budgetSummary.averageSpend} kr</span>
-                  )}
-                </div>
-              </>
-            ) : (
-              <span className="text-sm text-secondary">Budget: {budget} kr — fyll i vad det kostade efter kassan</span>
-            )}
-          </div>
-          <button aria-label="Redigera budget" onClick={() => { setShowBudgetEdit(true); setBudgetInput(String(budget ?? '')); setSpendInput(String(weeklySpend ?? '')) }} className="bg-transparent border-0 text-text-muted cursor-pointer p-1 flex items-center"><Pencil size={14} /></button>
-        </div>
-      )}
-      {showBudgetEdit && (
-        <div className="bg-surface rounded-xl p-3.5 mb-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-          <p className="m-0 mb-2.5 font-bold text-primary text-sm flex items-center gap-1.5"><Wallet size={14} /> Budget (valfritt)</p>
-          <div className="flex gap-2 mb-2">
-            <div className="flex-1">
-              <label className="text-xs text-text-muted block mb-0.5">Budgetmål (kr)</label>
-              <input type="number" inputMode="numeric" placeholder="t.ex. 800" value={budgetInput} onChange={e => setBudgetInput(e.target.value)} className="w-full px-2.5 py-2 border border-border rounded-lg text-[15px] box-border" />
-            </div>
-            <div className="flex-1">
-              <label className="text-xs text-text-muted block mb-0.5">Vad kostade det? (kr)</label>
-              <input type="number" inputMode="numeric" placeholder="t.ex. 650" value={spendInput} onChange={e => setSpendInput(e.target.value)} className="w-full px-2.5 py-2 border border-border rounded-lg text-[15px] box-border" />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => { onSetBudget(budgetInput.trim() ? Number(budgetInput) : null); onSetWeeklySpend(spendInput.trim() ? Number(spendInput) : null); setShowBudgetEdit(false) }} className="flex-1 py-2 bg-primary text-white border-0 rounded-lg text-sm cursor-pointer">Spara</button>
-            <button onClick={() => setShowBudgetEdit(false)} className="px-3.5 py-2 bg-surface-muted border-0 rounded-lg text-sm cursor-pointer text-text-muted">Avbryt</button>
-          </div>
-        </div>
-      )}
-
       {/* Varor per kategori */}
       {orderedCategories.map(cat => {
         const items = allItemsGrouped[cat.id] || []
@@ -288,13 +231,16 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
             {items.map((item, idx) => {
               const checked = !!checkedItems[item.name]
               return (
-                <div key={idx} className={`flex items-center px-3 py-2.5 rounded-lg mb-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)] gap-2.5 ${checked ? 'bg-surface-muted' : 'bg-surface'}`}>
-                  <input type="checkbox" checked={checked} onChange={() => onToggleItem(item.name, cat.id)} className="w-4.5 h-4.5 cursor-pointer accent-primary" />
-                  <span className={`flex-1 text-[15px] ${checked ? 'line-through text-text-muted' : 'text-text'}`}>{item.name}</span>
-                  {item.amount && <span className="text-xs text-text-muted">{item.amount}</span>}
+                <div key={idx} className={`flex items-center rounded-lg mb-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)] ${checked ? 'bg-surface-muted' : 'bg-surface'}`}>
+                  {/* The whole row ticks the item, not just the small box */}
+                  <label className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 py-3 cursor-pointer">
+                    <input type="checkbox" checked={checked} onChange={() => onToggleItem(item.name, cat.id)} className="w-5 h-5 shrink-0 cursor-pointer accent-primary" />
+                    <span className={`flex-1 min-w-0 text-[15px] ${checked ? 'line-through text-text-muted' : 'text-text'}`}>{item.name}</span>
+                    {item.amount && <span className="text-xs text-text-muted shrink-0">{item.amount}</span>}
+                  </label>
                   {item.isExtra
-                    ? <button aria-label="Ta bort vara" className="bg-transparent border-0 text-error cursor-pointer p-0 leading-none flex items-center" onClick={() => onRemoveExtraItem(item.id!)}><X size={16} /></button>
-                    : <button aria-label="Dölj — har hemma" className="bg-transparent border-0 text-text-muted cursor-pointer p-0 leading-none flex items-center" title="Har hemma — dölj från listan" onClick={() => onHideIngredient(item.name)}><X size={16} /></button>
+                    ? <button aria-label={`Ta bort ${item.name}`} className="w-11 h-11 shrink-0 bg-transparent border-0 text-error cursor-pointer flex items-center justify-center" onClick={() => onRemoveExtraItem(item.id!)}><X size={18} /></button>
+                    : <button aria-label={`Har hemma, dölj ${item.name}`} className="w-11 h-11 shrink-0 bg-transparent border-0 text-text-muted cursor-pointer flex items-center justify-center" title="Har hemma — dölj från listan" onClick={() => onHideIngredient(item.name)}><X size={18} /></button>
                   }
                 </div>
               )
@@ -313,7 +259,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
         <div className="text-center py-7 pb-4 text-text-muted">
           <p className="mb-1.5 text-[15px]">Listan är tom.</p>
           <p className="m-0 text-sm leading-relaxed">
-            Lägg till varor manuellt med formuläret nedan — eller välj rätter i Matsedeln för att fylla listan automatiskt.
+            Skriv en vara i fältet längst ner — eller välj rätter i Matsedeln så fylls listan automatiskt.
           </p>
         </div>
       )}
@@ -349,84 +295,168 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
         </div>
       )}
 
-      {(monthlySummary.ateOutCount > 0 || monthlySummary.impulseCount > 0) && (
-        <div className="mt-3 bg-surface rounded-xl px-3.5 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
-          <h3 className="text-sm font-bold text-primary mb-2 flex items-center gap-1.5"><BarChart3 size={14} /> Den här månaden</h3>
-          <div className="flex flex-col gap-1.5 text-sm text-text">
-            {monthlySummary.ateOutCount > 0 && (
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-1.5"><UtensilsCrossed size={14} /> Åt ute</span>
-                <span className="font-bold">
-                  {monthlySummary.ateOutCount}×{monthlySummary.ateOutSpend > 0 ? ` (${monthlySummary.ateOutSpend} kr)` : ''}
-                  {monthlySummary.prev.ateOutCount > 0 && (
-                    <span className={`ml-2 text-xs font-normal inline-flex items-center gap-0.5 ${monthlySummary.ateOutCount > monthlySummary.prev.ateOutCount ? 'text-error' : 'text-primary'}`}>
-                      {monthlySummary.ateOutCount > monthlySummary.prev.ateOutCount ? <ArrowUp size={11} /> : <ArrowDown size={11} />} vs förra månaden
-                    </span>
-                  )}
-                </span>
-              </div>
-            )}
-            {monthlySummary.impulseCount > 0 && (
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-1.5"><ShoppingCart size={14} /> Spontanköp</span>
-                <span className="font-bold">
-                  {monthlySummary.impulseCount} varor
-                  {monthlySummary.prev.impulseCount > 0 && (
-                    <span className={`ml-2 text-xs font-normal inline-flex items-center gap-0.5 ${monthlySummary.impulseCount > monthlySummary.prev.impulseCount ? 'text-error' : 'text-primary'}`}>
-                      {monthlySummary.impulseCount > monthlySummary.prev.impulseCount ? <ArrowUp size={11} /> : <ArrowDown size={11} />} vs förra månaden
-                    </span>
-                  )}
-                </span>
-              </div>
-            )}
+      {/* Sådant som inte behövs i butiken */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {moreOptions.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-expanded={openMore === key}
+            onClick={() => setOpenMore(open => open === key ? null : key)}
+            className={`px-3.5 py-2 rounded-full text-sm cursor-pointer border font-[inherit] flex items-center gap-1.5 ${openMore === key ? 'bg-primary text-white border-primary' : 'bg-surface text-primary border-border'}`}
+          >
+            <Icon size={14} /> {label}
+          </button>
+        ))}
+      </div>
+      {openMore === 'kategori' && (
+        <div className="bg-surface rounded-xl p-3.5 mt-3 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
+          <p className="m-0 mb-2.5 text-secondary text-sm">Snabbfältet längst ner väljer kategori åt dig. Här väljer du själv.</p>
+          <div className="flex gap-2 mb-2">
+            <div className="flex-1 relative">
+              <input
+                className={`w-full px-2.5 py-2 border rounded-lg text-[15px] font-[inherit] box-border ${isDuplicate ? 'border-warning/60' : 'border-border'}`}
+                value={newExtraItem}
+                onChange={e => handleExtraItemInput(e.target.value)}
+                onBlur={() => setTimeout(() => setExtraSuggestions([]), 150)}
+                placeholder="Varunamn"
+                onKeyDown={e => e.key === 'Enter' && handleAddExtraItem()}
+              />
+              {isDuplicate && <p className="m-0 mt-1 text-xs text-warning flex items-center gap-1"><TriangleAlert size={12} /> Finns redan i listan</p>}
+              {extraSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 bg-surface border border-border rounded-b-lg z-20 shadow-[0_4px_12px_rgba(0,0,0,0.1)]">
+                  {extraSuggestions.map(name => (
+                    <div
+                      key={name}
+                      className="px-3 py-2 cursor-pointer text-[15px] border-b border-bg flex justify-between items-center"
+                      onMouseDown={() => { setNewExtraItem(name); setExtraSuggestions([]) }}
+                    >
+                      <span>{name}</span>
+                      <span className="text-[11px] text-text-muted">köpt {history[name]?.count || 0}×</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <select
+              className="px-1.5 py-2 border border-border rounded-lg text-sm bg-surface font-[inherit]"
+              aria-label="Kategori"
+              value={extraCat}
+              onChange={e => setNewExtraCat(e.target.value)}
+            >
+              {categories.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
+            </select>
           </div>
+          <button className={`w-full py-2.5 border-0 rounded-lg text-[15px] ${isDuplicate ? 'bg-surface-muted cursor-default text-text-muted' : 'bg-primary text-white cursor-pointer'}`} onClick={handleAddExtraItem} disabled={isDuplicate}>Lägg till</button>
+        </div>
+
+      )}
+      {openMore === 'budget' && (
+        <div className="mt-3">
+          {!showBudgetEdit && !budget && (
+            <button onClick={() => { setShowBudgetEdit(true); setBudgetInput(''); setSpendInput('') }} className="bg-transparent border-0 text-text-muted text-xs cursor-pointer p-0 pb-3 block">
+              + Lägg till budget (valfritt)
+            </button>
+          )}
+          {!showBudgetEdit && budget != null && (
+            <div className="flex items-center gap-2.5 mb-3.5 bg-surface rounded-xl px-3.5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+              <Wallet size={18} className="text-primary" />
+              <div className="flex-1">
+                {weeklySpend != null ? (
+                  <>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className={`font-bold ${weeklySpend > budget ? 'text-error' : 'text-primary'}`}>{weeklySpend} kr</span>
+                      <span className="text-text-muted">av {budget} kr</span>
+                    </div>
+                    <div className="h-1.5 bg-bg-subtle rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-300 ${weeklySpend > budget ? 'bg-error' : 'bg-primary'}`}
+                        style={{ width: `${budget > 0 ? Math.min((weeklySpend / budget) * 100, 100) : 0}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs text-secondary">
+                      {budgetDelta != null && (
+                        <span className={budgetDelta > 0 ? 'text-error' : 'text-primary'}>
+                          {budgetDelta > 0 ? `${budgetDelta} kr över budget` : `${Math.abs(budgetDelta)} kr under budget`}
+                        </span>
+                      )}
+                      {previousDelta != null && previousDelta !== 0 && (
+                        <span>{Math.abs(previousDelta)} kr {previousDelta > 0 ? 'mer' : 'mindre'} än förra veckan</span>
+                      )}
+                      {budgetSummary.averageSpend != null && (
+                        <span>Snitt 4 veckor: {budgetSummary.averageSpend} kr</span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-sm text-secondary">Budget: {budget} kr — fyll i vad det kostade efter kassan</span>
+                )}
+              </div>
+              <button aria-label="Redigera budget" onClick={() => { setShowBudgetEdit(true); setBudgetInput(String(budget ?? '')); setSpendInput(String(weeklySpend ?? '')) }} className="bg-transparent border-0 text-text-muted cursor-pointer p-1 flex items-center"><Pencil size={14} /></button>
+            </div>
+          )}
+          {showBudgetEdit && (
+            <div className="bg-surface rounded-xl p-3.5 mb-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+              <p className="m-0 mb-2.5 font-bold text-primary text-sm flex items-center gap-1.5"><Wallet size={14} /> Budget (valfritt)</p>
+              <div className="flex gap-2 mb-2">
+                <div className="flex-1">
+                  <label className="text-xs text-text-muted block mb-0.5">Budgetmål (kr)</label>
+                  <input type="number" inputMode="numeric" placeholder="t.ex. 800" value={budgetInput} onChange={e => setBudgetInput(e.target.value)} className="w-full px-2.5 py-2 border border-border rounded-lg text-[15px] box-border" />
+                </div>
+                <div className="flex-1">
+                  <label className="text-xs text-text-muted block mb-0.5">Vad kostade det? (kr)</label>
+                  <input type="number" inputMode="numeric" placeholder="t.ex. 650" value={spendInput} onChange={e => setSpendInput(e.target.value)} className="w-full px-2.5 py-2 border border-border rounded-lg text-[15px] box-border" />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => { onSetBudget(budgetInput.trim() ? Number(budgetInput) : null); onSetWeeklySpend(spendInput.trim() ? Number(spendInput) : null); setShowBudgetEdit(false) }} className="flex-1 py-2 bg-primary text-white border-0 rounded-lg text-sm cursor-pointer">Spara</button>
+                <button onClick={() => setShowBudgetEdit(false)} className="px-3.5 py-2 bg-surface-muted border-0 rounded-lg text-sm cursor-pointer text-text-muted">Avbryt</button>
+              </div>
+            </div>
+          )}
+
+          {(monthlySummary.ateOutCount > 0 || monthlySummary.impulseCount > 0) && (
+            <div className="mt-3 bg-surface rounded-xl px-3.5 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
+              <h3 className="text-sm font-bold text-primary mb-2 flex items-center gap-1.5"><BarChart3 size={14} /> Den här månaden</h3>
+              <div className="flex flex-col gap-1.5 text-sm text-text">
+                {monthlySummary.ateOutCount > 0 && (
+                  <div className="flex justify-between items-center">
+                    <span className="flex items-center gap-1.5"><UtensilsCrossed size={14} /> Åt ute</span>
+                    <span className="font-bold">
+                      {monthlySummary.ateOutCount}×{monthlySummary.ateOutSpend > 0 ? ` (${monthlySummary.ateOutSpend} kr)` : ''}
+                      {monthlySummary.prev.ateOutCount > 0 && (
+                        <span className={`ml-2 text-xs font-normal inline-flex items-center gap-0.5 ${monthlySummary.ateOutCount > monthlySummary.prev.ateOutCount ? 'text-error' : 'text-primary'}`}>
+                          {monthlySummary.ateOutCount > monthlySummary.prev.ateOutCount ? <ArrowUp size={11} /> : <ArrowDown size={11} />} vs förra månaden
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
+                {monthlySummary.impulseCount > 0 && (
+                  <div className="flex justify-between items-center">
+                    <span className="flex items-center gap-1.5"><ShoppingCart size={14} /> Spontanköp</span>
+                    <span className="font-bold">
+                      {monthlySummary.impulseCount} varor
+                      {monthlySummary.prev.impulseCount > 0 && (
+                        <span className={`ml-2 text-xs font-normal inline-flex items-center gap-0.5 ${monthlySummary.impulseCount > monthlySummary.prev.impulseCount ? 'text-error' : 'text-primary'}`}>
+                          {monthlySummary.impulseCount > monthlySummary.prev.impulseCount ? <ArrowUp size={11} /> : <ArrowDown size={11} />} vs förra månaden
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {budget == null && monthlySummary.ateOutCount === 0 && monthlySummary.impulseCount === 0 && !showBudgetEdit && (
+            <p className="text-sm text-text-muted m-0">Här ser du budget, restaurangbesök och spontanköp.</p>
+          )}
         </div>
       )}
-
-      {/* Lägg till extra vara */}
-      <div className="bg-surface rounded-xl p-3.5 mt-4 shadow-[0_1px_4px_rgba(0,0,0,0.07)]">
-        <p className="m-0 mb-2.5 font-bold text-primary text-sm">Lägg till extra vara</p>
-        <div className="flex gap-2 mb-2">
-          <div className="flex-1 relative">
-            <input
-              className={`w-full px-2.5 py-2 border rounded-lg text-[15px] font-[inherit] box-border ${isDuplicate ? 'border-warning/60' : 'border-border'}`}
-              value={newExtraItem}
-              onChange={e => handleExtraItemInput(e.target.value)}
-              onBlur={() => setTimeout(() => setExtraSuggestions([]), 150)}
-              placeholder="Varunamn"
-              onKeyDown={e => e.key === 'Enter' && handleAddExtraItem()}
-            />
-            {isDuplicate && <p className="m-0 mt-1 text-xs text-warning flex items-center gap-1"><TriangleAlert size={12} /> Finns redan i listan</p>}
-            {extraSuggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 bg-surface border border-border rounded-b-lg z-20 shadow-[0_4px_12px_rgba(0,0,0,0.1)]">
-                {extraSuggestions.map(name => (
-                  <div
-                    key={name}
-                    className="px-3 py-2 cursor-pointer text-[15px] border-b border-bg flex justify-between items-center"
-                    onMouseDown={() => { setNewExtraItem(name); setExtraSuggestions([]) }}
-                  >
-                    <span>{name}</span>
-                    <span className="text-[11px] text-text-muted">köpt {history[name]?.count || 0}×</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <select
-            className="px-1.5 py-2 border border-border rounded-lg text-sm bg-surface font-[inherit]"
-            aria-label="Kategori"
-            value={extraCat}
-            onChange={e => setNewExtraCat(e.target.value)}
-          >
-            {categories.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
-          </select>
-        </div>
-        <button className={`w-full py-2.5 border-0 rounded-lg text-[15px] ${isDuplicate ? 'bg-surface-muted cursor-default text-text-muted' : 'bg-primary text-white cursor-pointer'}`} onClick={handleAddExtraItem} disabled={isDuplicate}>Lägg till</button>
-      </div>
-
       {/* Arkiverade handlingslistor */}
-      {Object.keys(savedLists).length > 0 && (
-        <div className="mt-6 border-t border-bg-subtle pt-5">
+      {openMore === 'arkiv' && (
+        <div className="mt-3">
           <h3 className="font-serif text-primary text-lg mb-3 flex items-center gap-1.5"><Package size={18} /> Arkiverade listor</h3>
           {Object.entries(savedLists).sort(([a], [b]) => compareWeeksDesc(a, b)).map(([week, data]) => {
             const isOpen = openListKey === week
@@ -463,6 +493,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
           })}
         </div>
       )}
+
 
       {/* Quick-add bar — fixed at bottom, always visible */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-border shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">

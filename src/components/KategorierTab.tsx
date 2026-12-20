@@ -140,8 +140,9 @@ export default function KategorierTab({ onDeleteRoom, onEnableSimpleMode, onHome
 
   return (
     <div>
-      <h2 className="font-serif text-primary text-[22px] mb-4">Butiksavdelningar</h2>
-      <p className="text-secondary text-sm mb-4">Ordningen bestämmer hur varorna sorteras i handlingslistan.</p>
+      <h2 className="font-serif text-primary text-[22px] mb-4">Inställningar</h2>
+      <h3 className="font-serif text-primary text-lg mb-1">Butiksavdelningar</h3>
+      <p className="text-secondary text-sm mb-4">Ordningen bestämmer hur varorna sorteras i handlingslistan. Tryck på pennan för att byta namn eller ikon.</p>
 
       <DndContext
         sensors={sensors}

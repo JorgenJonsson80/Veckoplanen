@@ -1,10 +1,10 @@
-import { UtensilsCrossed, ShoppingCart, LayoutGrid } from 'lucide-react'
+import { UtensilsCrossed, ShoppingCart, Settings } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 export const TABS: { key: 'matsedel' | 'handlingslista' | 'kategorier'; label: string; icon: ComponentType<{ size?: number }> }[] = [
   { key: 'matsedel', label: 'Matsedel', icon: UtensilsCrossed },
   { key: 'handlingslista', label: 'Handlingslista', icon: ShoppingCart },
-  { key: 'kategorier', label: 'Kategorier', icon: LayoutGrid },
+  { key: 'kategorier', label: 'Inställningar', icon: Settings },
 ]
 
 export type TabKey = typeof TABS[number]['key']

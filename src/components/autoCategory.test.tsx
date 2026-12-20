@@ -35,6 +35,7 @@ describe('automatic category', () => {
 
   it('shows the guess in the form, but respects a category picked by hand', async () => {
     render(<ShoppingList />)
+    await userEvent.click(screen.getByText('Lägg till med kategori'))
     const name = screen.getByPlaceholderText('Varunamn')
     const category = screen.getByLabelText<HTMLSelectElement>('Kategori')
 

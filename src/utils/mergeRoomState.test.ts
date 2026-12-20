@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isSameContent, mergeRoomState } from './mergeRoomState'
+import { parseRoomState } from './parseRoomState'
 import type { RoomState } from '../types'
 
 function makeState(overrides: Partial<RoomState> = {}): RoomState {
@@ -35,6 +36,15 @@ describe('mergeRoomState', () => {
     const local = { ...base, checkedItems: { Ost: false, Mjölk: true } }
     const remote = { ...base, rev: 2, checkedItems: { Ost: true, Bröd: true } }
     expect(mergeRoomState(base, local, remote).checkedItems).toEqual({ Ost: false, Mjölk: true, Bröd: true })
+  })
+
+  it('keeps wishes that two people make at the same time, and survives a reload', () => {
+    const wish = (id: string) => ({ id, day: 'fredag', meal: id, by: id, time: '2026-12-20T10:00:00.000Z' })
+    const local = { ...base, mealWishes: [wish('Tacos')] }
+    const remote = { ...base, rev: 2, mealWishes: [wish('Pizza')] }
+    const merged = mergeRoomState(base, local, remote)
+    expect(merged.mealWishes).toEqual([wish('Pizza'), wish('Tacos')])
+    expect(parseRoomState(JSON.parse(JSON.stringify(merged)))?.mealWishes).toEqual(merged.mealWishes)
   })
 
   it('counts one purchase when both tick the same item', () => {

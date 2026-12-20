@@ -61,6 +61,14 @@ const BudgetWeekRecordSchema = z.object({
   impulseCount: z.number().int().min(0).optional(),
 })
 
+const MealWishSchema = z.object({
+  id: z.string().max(64),
+  day: z.string().max(20),
+  meal: z.string().min(1).max(100),
+  by: z.string().max(50),
+  time: z.string().max(40),
+})
+
 const AteOutEntrySchema = z.object({
   date: z.string().max(10),
   amount: z.number().min(0).optional(),
@@ -112,6 +120,7 @@ export const RoomStateSchema = z.object({
   householdSize: z.number().int().min(1).max(20).optional(),
   mealPortions: z.record(z.string().max(20), z.number().min(1).max(1000)).optional(),
   ateOut: z.array(AteOutEntrySchema).optional(),
+  mealWishes: z.array(MealWishSchema).max(100).optional(),
   lastShoppingWeek: z.string().max(20).optional(),
 })
 

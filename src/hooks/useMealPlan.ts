@@ -1,12 +1,42 @@
 import { useCallback, useMemo } from 'react'
 import { WEEKDAYS } from './useSharedState'
 import { getISOWeek } from '../utils/date'
-import type { RoomState, UpdateStateFn } from '../types'
+import type { MealWish, RoomState, UpdateStateFn } from '../types'
+
+const MAX_WISHES = 50
+// Older wishes are most likely forgotten
+const WISH_DAYS = 14
 
 export function useMealPlan(state: RoomState | null, updateState: UpdateStateFn) {
   const meals = state?.meals ?? {}
   const savedMeals = state?.savedMeals ?? {}
   const favoriteWeeks = state?.favoriteWeeks ?? []
+
+  const mealWishes = useMemo(() => {
+    const since = new Date(Date.now() - WISH_DAYS * 86400000).toISOString()
+    // A wish that has come true needs no answer
+    return (state?.mealWishes ?? []).filter(w => w.time >= since && meals[w.day]?.trim().toLowerCase() !== w.meal.toLowerCase())
+  }, [state?.mealWishes, meals])
+
+  const wishMeal = useCallback((day: string, meal: string, by: string) => {
+    const wish: MealWish = { id: crypto.randomUUID(), day, meal: meal.trim().slice(0, 100), by: by.slice(0, 50), time: new Date().toISOString() }
+    if (!wish.meal) return
+    updateState(
+      prev => ({ ...prev, mealWishes: [...(prev.mealWishes ?? []), wish].slice(-MAX_WISHES) }),
+      `önskade "${wish.meal}" till ${day}`
+    )
+  }, [updateState])
+
+  const removeMealWish = useCallback((id: string) => {
+    updateState(prev => ({ ...prev, mealWishes: (prev.mealWishes ?? []).filter(w => w.id !== id) }))
+  }, [updateState])
+
+  const acceptMealWish = useCallback((wish: MealWish) => {
+    updateState(
+      prev => ({ ...prev, meals: { ...prev.meals, [wish.day]: wish.meal }, mealWishes: (prev.mealWishes ?? []).filter(w => w.id !== wish.id) }),
+      `valde ${wish.by ? `${wish.by}s` : 'en'} önskan "${wish.meal}" till ${wish.day}`
+    )
+  }, [updateState])
 
   const setMeal = useCallback((day: string, value: string) => {
     updateState(
@@ -132,6 +162,10 @@ export function useMealPlan(state: RoomState | null, updateState: UpdateStateFn)
     savedMeals,
     favoriteWeeks,
     setMeal,
+    mealWishes,
+    wishMeal,
+    removeMealWish,
+    acceptMealWish,
     saveMealPlan,
     loadMealPlan,
     saveFavoriteWeek,

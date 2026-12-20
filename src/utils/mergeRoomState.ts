@@ -31,6 +31,7 @@ const LIST_KEYS: Partial<Record<keyof RoomState, (entry: never) => string>> = {
   favoriteWeeks: (e: { id: string }) => e.id,
   stores: (e: { id: string }) => e.id,
   ateOut: (e: { date: string }) => e.date,
+  mealWishes: (e: { id: string }) => e.id,
   activityLog: (e: ActivityLogEntry) => `${e.time}|${e.user}|${e.action}`,
   hiddenBuiltin: (e: string) => e,
   favoriteRecipes: (e: string) => e,

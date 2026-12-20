@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { UtensilsCrossed, ShoppingCart, X } from 'lucide-react'
+import { UtensilsCrossed, ShoppingCart, X, Heart } from 'lucide-react'
 import { useAppContext } from '../context/AppContext'
 import { WEEKDAYS } from '../hooks/useSharedState'
 
@@ -13,8 +13,9 @@ interface Props {
 }
 
 export default function YouthView({ onSwitchToFull }: Props) {
-  const { meals, setMeal, extraItems, addExtraItem, removeExtraItem, guessCategory } = useAppContext()
+  const { meals, mealWishes, wishMeal, removeMealWish, session, extraItems, addExtraItem, removeExtraItem, guessCategory } = useAppContext()
   const [newItem, setNewItem] = useState('')
+  const [wishDrafts, setWishDrafts] = useState<Record<string, string>>({})
 
   function handleAdd() {
     const trimmed = newItem.trim()
@@ -23,25 +24,60 @@ export default function YouthView({ onSwitchToFull }: Props) {
     setNewItem('')
   }
 
+  function handleWish(day: string) {
+    const meal = wishDrafts[day]?.trim()
+    if (!meal) return
+    wishMeal(day, meal)
+    setWishDrafts(prev => ({ ...prev, [day]: '' }))
+  }
+
   return (
     <div className="p-4 pb-20">
       <section className="mb-8">
-        <h2 className="font-serif text-primary text-xl mb-3 flex items-center gap-2"><UtensilsCrossed size={20} /> Önska mat</h2>
+        <h2 className="font-serif text-primary text-xl mb-1 flex items-center gap-2"><UtensilsCrossed size={20} /> Önska mat</h2>
+        <p className="text-secondary text-sm mb-3">Dina önskningar syns för den som planerar veckan.</p>
         <div className="bg-surface rounded-2xl overflow-hidden border border-border">
-          {WEEKDAYS.map((day, i) => (
-            <div
-              key={day}
-              className={`flex items-center px-4 py-3 gap-3${i < WEEKDAYS.length - 1 ? ' border-b border-border' : ''}`}
-            >
-              <span className="text-secondary text-sm w-16 shrink-0">{DAY_LABELS[day]}</span>
-              <input
-                className="flex-1 text-base border-0 outline-none bg-transparent font-[inherit] text-primary placeholder:text-text-muted"
-                value={meals[day] ?? ''}
-                onChange={e => setMeal(day, e.target.value)}
-                placeholder="Vad vill du äta?"
-              />
-            </div>
-          ))}
+          {WEEKDAYS.map((day, i) => {
+            const planned = meals[day]?.trim()
+            const wishes = mealWishes.filter(w => w.day === day)
+            return (
+              <div key={day} className={`px-4 py-3${i < WEEKDAYS.length - 1 ? ' border-b border-border' : ''}`}>
+                <div className="flex items-baseline gap-3">
+                  <span className="text-secondary text-sm w-16 shrink-0">{DAY_LABELS[day]}</span>
+                  <span className={`flex-1 text-base ${planned ? 'text-primary' : 'text-text-muted'}`}>{planned || 'Inget planerat än'}</span>
+                </div>
+                {wishes.map(wish => (
+                  <div key={wish.id} className="flex items-center gap-2 mt-1.5 pl-19 text-sm text-text">
+                    <Heart size={14} className="text-secondary shrink-0" />
+                    <span className="flex-1">{wish.by === session?.name ? 'Du' : wish.by || 'Någon'} önskar {wish.meal}</span>
+                    {wish.by === session?.name && (
+                      <button
+                        onClick={() => removeMealWish(wish.id)}
+                        className="w-10 h-10 -my-2 -mr-2 text-secondary border-0 bg-transparent cursor-pointer flex items-center justify-center"
+                        aria-label={`Ta tillbaka önskan ${wish.meal}`}
+                      ><X size={18} /></button>
+                    )}
+                  </div>
+                ))}
+                <div className="flex items-center gap-2 mt-2 pl-19">
+                  <input
+                    className="flex-1 min-w-0 text-base px-3 py-2 border border-border rounded-lg bg-bg font-[inherit] text-primary placeholder:text-text-muted"
+                    value={wishDrafts[day] ?? ''}
+                    onChange={e => setWishDrafts(prev => ({ ...prev, [day]: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleWish(day)}
+                    placeholder="Vad vill du äta?"
+                    aria-label={`Önska mat till ${DAY_LABELS[day].toLowerCase()}`}
+                    maxLength={100}
+                  />
+                  <button
+                    onClick={() => handleWish(day)}
+                    disabled={!wishDrafts[day]?.trim()}
+                    className="shrink-0 px-3.5 py-2 rounded-lg bg-primary text-white border-0 text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                  >Önska</button>
+                </div>
+              </div>
+            )
+          })}
         </div>
       </section>
 
@@ -58,7 +94,8 @@ export default function YouthView({ onSwitchToFull }: Props) {
             />
             <button
               onClick={handleAdd}
-              className="ml-3 w-8 h-8 flex items-center justify-center rounded-full bg-primary text-white font-bold border-0 cursor-pointer text-lg leading-none shrink-0"
+              aria-label="Lägg till vara"
+              className="ml-3 w-10 h-10 flex items-center justify-center rounded-full bg-primary text-white font-bold border-0 cursor-pointer text-lg leading-none shrink-0"
             >+</button>
           </div>
           {extraItems.length === 0 ? (
@@ -72,8 +109,8 @@ export default function YouthView({ onSwitchToFull }: Props) {
                 <span className="flex-1 text-base">{item.name}</span>
                 <button
                   onClick={() => removeExtraItem(item.id)}
-                  className="text-secondary border-0 bg-transparent cursor-pointer ml-2 leading-none flex items-center"
-                  aria-label="Ta bort"
+                  className="w-10 h-10 -my-2 -mr-2 text-secondary border-0 bg-transparent cursor-pointer ml-2 flex items-center justify-center"
+                  aria-label={`Ta bort ${item.name}`}
                 ><X size={18} /></button>
               </div>
             ))
