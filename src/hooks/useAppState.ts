@@ -7,6 +7,7 @@ import { DEFAULT_CATEGORIES } from '../constants/categories'
 import { getISOWeek, getDateForWeekday } from '../utils/date'
 import { WEEKDAYS } from './useSharedState'
 import { buildIngredientMap } from '../utils/ingredients'
+import { guessCategory } from '../utils/guessCategory'
 import type { User } from '@supabase/supabase-js'
 import { errMsg } from '../utils/error'
 import type { Session, Category, Store, ShoppingListItem, RecipeDraft } from '../types'
@@ -272,6 +273,7 @@ export function useAppState(user: User | null, authLoading = false) {
     toggleFavoriteRecipe,
     deleteRecipe: handleDeleteRecipe,
     categories,
+    guessCategory: (name: string) => guessCategory(name, categories, state?.purchaseHistory),
     ingredientMap,
     meals,
     savedMeals,

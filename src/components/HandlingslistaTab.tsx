@@ -2,11 +2,12 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   ClipboardList, Pencil, Check, Share2, TriangleAlert, CircleCheck, Trash2,
   Wallet, X, Lightbulb, BarChart3, UtensilsCrossed, ArrowUp, ArrowDown,
-  ShoppingCart, Package, ChevronUp, ChevronDown, Mic, PartyPopper,
+  ShoppingCart, Package, ChevronUp, ChevronDown, Mic, PartyPopper, Sun,
 } from 'lucide-react'
 import { compareWeeksDesc, getWeekLabel } from '../utils/date'
 import { useAppContext } from '../context/AppContext'
 import { useVoiceDictation } from '../hooks/useVoiceDictation'
+import { useKeepScreenOn } from '../hooks/useKeepScreenOn'
 import type { Store } from '../types'
 
 interface Props {
@@ -23,6 +24,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     toggleItem: onToggleItem,
     removeExtraItem: onRemoveExtraItem,
     addExtraItem: onAddExtraItem,
+    guessCategory,
     hideIngredient: onHideIngredient,
     restoreIngredients: onRestoreIngredients,
     hiddenIngredients,
@@ -36,6 +38,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     monthlySummary,
   } = useAppContext()
   const hiddenCount = hiddenIngredients.length
+  const screen = useKeepScreenOn(checkedCount < totalItems)
   const [newExtraItem, setNewExtraItem] = useState('')
   const [newExtraCat, setNewExtraCat] = useState('')
   const [extraSuggestions, setExtraSuggestions] = useState<string[]>([])
@@ -101,10 +104,14 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
   const isDuplicate = newExtraItem.trim().length > 0 && allItemNames.includes(newExtraItem.trim().toLowerCase())
   const isQuickDuplicate = quickInput.trim().length > 0 && allItemNames.includes(quickInput.trim().toLowerCase())
 
+  // Follows the name until a category is picked by hand
+  const extraCat = newExtraCat || guessCategory(newExtraItem)
+
   function handleAddExtraItem() {
     if (!newExtraItem.trim() || isDuplicate) return
-    onAddExtraItem(newExtraItem.trim(), newExtraCat || (categories[0]?.id || 'ovrigt'))
+    onAddExtraItem(newExtraItem.trim(), extraCat)
     setNewExtraItem('')
+    setNewExtraCat('')
     setExtraSuggestions([])
   }
 
@@ -125,8 +132,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     const trimmed = name.trim()
     if (!trimmed) return
     if (allItemNames.includes(trimmed.toLowerCase())) return
-    const catId = history[trimmed]?.cat ?? categories[0]?.id ?? 'ovrigt'
-    onAddExtraItem(trimmed, catId, true)
+    onAddExtraItem(trimmed, guessCategory(trimmed), true)
     setQuickInput('')
     setQuickSuggestions([])
   }
@@ -146,7 +152,21 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
           <span className="inline-flex items-center gap-2"><PartyPopper size={18} /> Klar med veckans handling!</span>
         </div>
       )}
-      <h2 className="font-serif text-primary text-[22px] mb-3">Handlingslista</h2>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h2 className="font-serif text-primary text-[22px]">Handlingslista</h2>
+        {screen.supported && totalItems > 0 && (
+          <button
+            onClick={screen.toggle}
+            aria-pressed={screen.enabled}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-xs cursor-pointer border font-[inherit] flex items-center gap-1.5 ${screen.enabled ? 'bg-primary text-white border-primary' : 'bg-surface text-primary border-border'}`}
+          >
+            <Sun size={14} /> {screen.enabled ? 'Skärmen hålls tänd' : 'Håll skärmen tänd'}
+          </button>
+        )}
+      </div>
+      {screen.enabled && screen.refused && (
+        <p className="text-xs text-warning -mt-1 mb-3 flex items-center gap-1"><TriangleAlert size={12} className="shrink-0" /> Telefonen tillåter inte det just nu, till exempel i strömsparläge.</p>
+      )}
 
       {/* Butiksväljare */}
       <div className="flex gap-2 overflow-x-auto mb-4 pb-0.5">
@@ -318,7 +338,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
                   </span>
                 </div>
                 <button
-                  onClick={() => onAddExtraItem(item.name, item.catId)}
+                  onClick={() => onAddExtraItem(item.name, guessCategory(item.name))}
                   className="shrink-0 px-3 py-1 bg-primary text-white border-0 rounded-lg text-xs cursor-pointer font-medium"
                 >
                   + Lägg till
@@ -394,7 +414,8 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
           </div>
           <select
             className="px-1.5 py-2 border border-border rounded-lg text-sm bg-surface font-[inherit]"
-            value={newExtraCat}
+            aria-label="Kategori"
+            value={extraCat}
             onChange={e => setNewExtraCat(e.target.value)}
           >
             {categories.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}

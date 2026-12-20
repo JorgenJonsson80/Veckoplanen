@@ -4,11 +4,14 @@ import type { Ingredient, Category, RecipeDraft } from '../types'
 
 interface IngredientWithId extends Ingredient {
   _id: string
+  // Category follows the name until it's picked by hand
+  _autoCategory?: boolean
 }
 
 interface Props {
   recipe: RecipeDraft
   categories: Category[]
+  guessCategory: (name: string) => string
   onSave: (recipe: RecipeDraft) => void
   onDelete?: (recipeId: string) => void
   onClose: () => void
@@ -18,12 +21,16 @@ function withIds(ings: Ingredient[]): IngredientWithId[] {
   return (ings || []).map(i => ({ ...i, _id: (i as IngredientWithId)._id || crypto.randomUUID() }))
 }
 
-export default function RecipeEditor({ recipe, categories, onSave, onDelete, onClose }: Props) {
+function emptyIngredient(): IngredientWithId {
+  return { name: '', amount: '', category: 'ovrigt', _id: crypto.randomUUID(), _autoCategory: true }
+}
+
+export default function RecipeEditor({ recipe, categories, guessCategory, onSave, onDelete, onClose }: Props) {
   const [name, setName] = useState(recipe?.name || '')
   const [portions, setPortions] = useState(recipe?.portions ?? 4)
   const [imageUrl, setImageUrl] = useState(recipe?.imageUrl || '')
   const [ingredients, setIngredients] = useState<IngredientWithId[]>(
-    recipe?.ingredients?.length ? withIds(recipe.ingredients) : [{ name: '', amount: '', category: categories[0]?.id || '', _id: crypto.randomUUID() }]
+    recipe?.ingredients?.length ? withIds(recipe.ingredients) : [emptyIngredient()]
   )
   const [nameErr, setNameErr] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -37,7 +44,7 @@ export default function RecipeEditor({ recipe, categories, onSave, onDelete, onC
     setPortions(recipe?.portions ?? 4)
     setImageUrl(recipe?.imageUrl || '')
     setIngredients(
-      recipe?.ingredients?.length ? withIds(recipe.ingredients) : [{ name: '', amount: '', category: categories[0]?.id || '', _id: crypto.randomUUID() }]
+      recipe?.ingredients?.length ? withIds(recipe.ingredients) : [emptyIngredient()]
     )
   }, [recipe])
 
@@ -60,8 +67,9 @@ export default function RecipeEditor({ recipe, categories, onSave, onDelete, onC
         setIngredients(data.ingredients.map((ing: { name: string; amount: string }) => ({
           name: ing.name,
           amount: ing.amount,
-          category: categories[0]?.id || '',
+          category: guessCategory(ing.name),
           _id: crypto.randomUUID(),
+          _autoCategory: true,
         })))
       }
       setImportStatus('idle')
@@ -73,11 +81,17 @@ export default function RecipeEditor({ recipe, categories, onSave, onDelete, onC
   }
 
   function updateIngredient(idx: number, field: keyof Ingredient, value: string) {
-    setIngredients(prev => prev.map((item, i) => i === idx ? { ...item, [field]: value } : item))
+    setIngredients(prev => prev.map((item, i) => {
+      if (i !== idx) return item
+      const updated = { ...item, [field]: value }
+      if (field === 'category') updated._autoCategory = false
+      if (field === 'name' && item._autoCategory) updated.category = guessCategory(value)
+      return updated
+    }))
   }
 
   function addIngredient() {
-    setIngredients(prev => [...prev, { name: '', amount: '', category: categories[0]?.id || '', _id: crypto.randomUUID() }])
+    setIngredients(prev => [...prev, emptyIngredient()])
   }
 
   function removeIngredient(idx: number) {
@@ -87,7 +101,7 @@ export default function RecipeEditor({ recipe, categories, onSave, onDelete, onC
   function handleSave() {
     if (!name.trim()) { setNameErr('Receptet måste ha ett namn.'); return }
     setNameErr('')
-    const valid = ingredients.filter(i => i.name.trim()).map(({ _id: _, ...ing }) => ing)
+    const valid = ingredients.filter(i => i.name.trim()).map(({ _id: _, _autoCategory: __, ...ing }) => ing)
     onSave({ ...recipe, name: name.trim(), portions, ingredients: valid, imageUrl: imageUrl.trim() || undefined })
   }
 

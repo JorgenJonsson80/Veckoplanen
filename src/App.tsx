@@ -185,7 +185,7 @@ export default function App() {
 
       <ErrorBoundary>
         <Suspense fallback={null}>
-          {editingRecipe && <RecipeEditor recipe={editingRecipe} categories={app.categories} onSave={handleSaveRecipe} onDelete={handleDeleteRecipe} onClose={() => setEditingRecipe(null)} />}
+          {editingRecipe && <RecipeEditor recipe={editingRecipe} categories={app.categories} guessCategory={app.guessCategory} onSave={handleSaveRecipe} onDelete={handleDeleteRecipe} onClose={() => setEditingRecipe(null)} />}
           {showActivity && <ActivityDrawer log={app.activityLog} onClose={() => setShowActivity(false)} />}
           {editingStore && <StoreEditor store={editingStore} allCategories={app.categories} onSave={handleSaveStore} onDelete={handleDeleteStore} onClose={() => setEditingStore(null)} />}
         </Suspense>

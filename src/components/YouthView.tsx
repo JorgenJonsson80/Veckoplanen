@@ -13,13 +13,13 @@ interface Props {
 }
 
 export default function YouthView({ onSwitchToFull }: Props) {
-  const { meals, setMeal, extraItems, addExtraItem, removeExtraItem } = useAppContext()
+  const { meals, setMeal, extraItems, addExtraItem, removeExtraItem, guessCategory } = useAppContext()
   const [newItem, setNewItem] = useState('')
 
   function handleAdd() {
     const trimmed = newItem.trim()
     if (!trimmed) return
-    addExtraItem(trimmed, 'ovrigt')
+    addExtraItem(trimmed, guessCategory(trimmed))
     setNewItem('')
   }
 
