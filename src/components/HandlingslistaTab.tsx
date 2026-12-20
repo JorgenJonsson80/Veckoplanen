@@ -36,9 +36,6 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     monthlySummary,
   } = useAppContext()
   const hiddenCount = hiddenIngredients.length
-  function onSaveWeeklyList() {
-    saveWeeklyList(Object.values(allItemsGrouped).flat(), meals)
-  }
   const [newExtraItem, setNewExtraItem] = useState('')
   const [newExtraCat, setNewExtraCat] = useState('')
   const [extraSuggestions, setExtraSuggestions] = useState<string[]>([])
@@ -68,7 +65,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
   function handleClearChecked() {
     if (!confirmClear) { setConfirmClear(true); setTimeout(() => setConfirmClear(false), 3000); return }
     setConfirmClear(false)
-    onSaveWeeklyList()
+    saveWeeklyList(Object.values(allItemsGrouped).flat().filter(i => checkedItems[i.name]), meals)
     onClearChecked()
   }
 

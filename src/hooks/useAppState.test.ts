@@ -16,6 +16,7 @@ function storedRoom(lastShoppingWeek: string) {
     lastShoppingWeek,
     checkedItems: { Mjölk: true },
     extraItems: [{ id: '1', name: 'Mjölk', category: 'mejeri' }],
+    hiddenIngredients: ['Pasta'],
   }
 }
 
@@ -41,7 +42,7 @@ describe('useAppState — new week', () => {
     const { result } = renderHook(() => useAppState(USER))
 
     await waitFor(() => expect(server.saves).toHaveLength(1), { timeout: 2000 })
-    expect(server.room()).toMatchObject({ extraItems: [], checkedItems: {}, lastShoppingWeek: getISOWeek(), meals: { måndag: 'Lasagne' } })
+    expect(server.room()).toMatchObject({ extraItems: [], checkedItems: {}, hiddenIngredients: [], lastShoppingWeek: getISOWeek(), meals: { måndag: 'Lasagne' } })
     expect(result.current.extraItems).toEqual([])
   })
 

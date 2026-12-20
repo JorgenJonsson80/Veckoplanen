@@ -157,7 +157,7 @@ export function useAppState(user: User | null, authLoading = false) {
       updateState(prev => prev.lastShoppingWeek === currentWeek ? prev : ({
         ...prev,
         lastShoppingWeek: currentWeek,
-        ...(lastWeek != null ? { checkedItems: {}, extraItems: [], weeklySpend: null } : {}),
+        ...(lastWeek != null ? { checkedItems: {}, extraItems: [], hiddenIngredients: [], weeklySpend: null } : {}),
       }))
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

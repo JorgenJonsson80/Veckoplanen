@@ -113,12 +113,17 @@ export function useShoppingList(
     }, !!(state?.checkedItems?.[itemName]) ? `ångrade "${itemName}"` : `lade "${itemName}" i korgen`)
   }, [updateState, state?.checkedItems])
 
-  const saveWeeklyList = useCallback((allItems: ShoppingListItem[], meals: Record<string, string>) => {
+  // Adds to the week's archived list, since the list can be cleared several times a week
+  const saveWeeklyList = useCallback((items: ShoppingListItem[], meals: Record<string, string>) => {
     const weekKey = getISOWeek()
-    updateState(
-      prev => ({ ...prev, savedLists: { ...(prev.savedLists ?? {}), [weekKey]: { items: allItems, meals: { ...meals }, savedAt: new Date().toISOString() } } }),
-      `sparade handlingslistan för ${weekKey}`
-    )
+    updateState(prev => {
+      const names = new Set(items.map(i => i.name))
+      const earlier = (prev.savedLists?.[weekKey]?.items ?? []).filter(i => !names.has(i.name))
+      return {
+        ...prev,
+        savedLists: { ...(prev.savedLists ?? {}), [weekKey]: { items: [...earlier, ...items], meals: { ...meals }, savedAt: new Date().toISOString() } },
+      }
+    }, `sparade handlingslistan för ${weekKey}`)
   }, [updateState])
 
   const addExtraItem = useCallback((name: string, catId: string, addedDuringShopping = false) => {
@@ -144,7 +149,17 @@ export function useShoppingList(
       const impulseCount = (prev.extraItems ?? []).filter(i =>
         i.addedDuringShopping && prev.checkedItems?.[i.name]
       ).length
-      const next: typeof prev = { ...prev, checkedItems: {}, extraItems: [], weeklySpend: null, lastShoppingWeek: weekKey }
+      const isChecked = (name: string) => !!prev.checkedItems?.[name]
+      const hidden = prev.hiddenIngredients ?? []
+      const ingredients = Object.keys(ingredientMap).filter(name => !hidden.includes(name))
+      const extrasLeft = (prev.extraItems ?? []).filter(i => !isChecked(i.name))
+      const somethingLeft = extrasLeft.length > 0 || ingredients.some(name => !isChecked(name))
+
+      const next: typeof prev = somethingLeft
+        // Ingredients come from the meal plan and can't be removed, only hidden
+        // as "have at home". Just unticking them would put them back on the list.
+        ? { ...prev, checkedItems: {}, extraItems: extrasLeft, hiddenIngredients: [...hidden, ...ingredients.filter(isChecked)] }
+        : { ...prev, checkedItems: {}, extraItems: [], hiddenIngredients: [], weeklySpend: null, lastShoppingWeek: weekKey }
       if (impulseCount > 0) {
         const existing = prev.budgetHistory?.[weekKey] ?? { budget: prev.budget ?? null, spend: null, savedAt: new Date().toISOString() }
         next.budgetHistory = {
@@ -153,8 +168,8 @@ export function useShoppingList(
         }
       }
       return next
-    }, 'rensade handlingslistan')
-  }, [updateState])
+    }, 'rensade ikryssade varor')
+  }, [updateState, ingredientMap])
 
   const logAteOut = useCallback((date: string, amount?: number) => {
     updateState(prev => {

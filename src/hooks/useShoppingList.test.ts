@@ -184,6 +184,54 @@ describe('useShoppingList', () => {
     expect(next.checkedItems).toEqual({})
   })
 
+  describe('clearing a list where something is left to buy', () => {
+    const ingredients = {
+      Köttfärs: { amount: '500g', category: 'kott' },
+      Pasta: { amount: '400g', category: 'torrvara' },
+      Salt: { amount: '', category: 'torrvara' },
+    }
+    const extra = (name: string) => ({ id: name, name, category: 'torrvara' })
+
+    function clear(overrides: Partial<RoomState>) {
+      const state = makeState({ weeklySpend: 300, hiddenIngredients: ['Salt'], ...overrides })
+      const updateState = vi.fn() as unknown as UpdateStateFn
+      const { result } = renderHook(() => useShoppingList(state, updateState, ingredients, categories))
+      act(() => { result.current.clearChecked() })
+      return (updateState as ReturnType<typeof vi.fn>).mock.calls[0][0](state) as RoomState
+    }
+
+    it('only removes what was ticked', () => {
+      const next = clear({ checkedItems: { Köttfärs: true, Kaffe: true }, extraItems: [extra('Kaffe'), extra('Te')] })
+      expect(next.extraItems.map(i => i.name)).toEqual(['Te'])
+      expect(next.hiddenIngredients).toEqual(['Salt', 'Köttfärs'])
+      expect(next.checkedItems).toEqual({})
+      expect(next.weeklySpend).toBe(300)
+    })
+
+    it('keeps unticked recipe ingredients when all extra items are ticked', () => {
+      const next = clear({ checkedItems: { Köttfärs: true, Kaffe: true }, extraItems: [extra('Kaffe')] })
+      expect(next.extraItems).toEqual([])
+      expect(next.hiddenIngredients).not.toContain('Pasta')
+    })
+
+    it('starts over completely once everything is ticked', () => {
+      const next = clear({ checkedItems: { Köttfärs: true, Pasta: true, Kaffe: true }, extraItems: [extra('Kaffe')] })
+      expect(next).toMatchObject({ extraItems: [], hiddenIngredients: [], checkedItems: {}, weeklySpend: null })
+    })
+  })
+
+  it('saveWeeklyList adds to what was already archived the same week', () => {
+    let state = makeState()
+    const updateState = ((updater: (prev: RoomState) => RoomState) => { state = updater(state) }) as UpdateStateFn
+    const { result } = renderHook(() => useShoppingList(state, updateState, ingredientMap, categories))
+    const bought = (name: string) => ({ name, amount: '', isExtra: true })
+
+    act(() => { result.current.saveWeeklyList([bought('Kaffe'), bought('Te')], {}) })
+    act(() => { result.current.saveWeeklyList([bought('Te'), bought('Ost')], {}) })
+
+    expect(Object.values(state.savedLists!)[0].items.map(i => i.name)).toEqual(['Kaffe', 'Te', 'Ost'])
+  })
+
   it('setWeeklySpend stores budget history for the current week', () => {
     const state = makeState({ budget: 900 })
     const updateState = vi.fn() as unknown as UpdateStateFn
