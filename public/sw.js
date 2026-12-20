@@ -6,7 +6,7 @@ self.addEventListener('push', e => {
   e.waitUntil(
     self.registration.showNotification(data.title || 'Veckoplanen', {
       body: data.body,
-      icon: '/icon.svg',
+      icon: '/icon-192.png',
       badge: '/icon.svg',
       data: data.data,
       tag: 'dinner-reminder',
