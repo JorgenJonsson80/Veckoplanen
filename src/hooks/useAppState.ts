@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useSharedState } from './useSharedState'
 import { useRecipes } from './useRecipes'
 import { useMealPlan } from './useMealPlan'
@@ -40,7 +40,7 @@ export function useAppState(user: User | null, authLoading = false) {
   const [appError, setAppError] = useState<string | null>(null)
   const [switchingRoom, setSwitchingRoom] = useState(false)
 
-  const { state, loading, error, syncError, clearSyncError, roomNotFound, roomName, renameRoom, updateState, deleteRoom } = useSharedState(
+  const { state, loading, synced, error, syncError, clearSyncError, roomNotFound, roomName, renameRoom, updateState, deleteRoom } = useSharedState(
     session?.roomCode ?? null,
     session?.name ?? 'Användare',
     DEFAULT_CATEGORIES,
@@ -147,10 +147,11 @@ export function useAppState(user: User | null, authLoading = false) {
     })
   }
 
-  const autoCleared = useRef(false)
+  // Start each week with an empty shopping list. Wait for the server's version
+  // of the room: clearing the local cache isn't saved and gets overwritten as
+  // soon as the room has loaded.
   useEffect(() => {
-    if (loading || !state || autoCleared.current) return
-    autoCleared.current = true
+    if (!synced || !state) return
     const lastWeek = state.lastShoppingWeek
     if (lastWeek !== currentWeek) {
       updateState(prev => ({
@@ -160,7 +161,7 @@ export function useAppState(user: User | null, authLoading = false) {
       }))
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state?.lastShoppingWeek, loading])
+  }, [state?.lastShoppingWeek, synced])
 
   const checkedItems = state?.checkedItems ?? {}
   const extraItems = state?.extraItems ?? []

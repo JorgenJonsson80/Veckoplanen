@@ -125,6 +125,8 @@ export function useSharedState(
   const [loading, setLoading] = useState(() => !roomCode || !readCache(roomCode as string))
   const [error, setError] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
+  // True once `state` is the room as stored on the server, not just a local cache
+  const [synced, setSynced] = useState(false)
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [roomName, setRoomName] = useState<string | null>(initialRoomName)
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null)
@@ -158,12 +160,14 @@ export function useSharedState(
     roomIdRef.current = id
     setRoomName(name)
     applyState(parsed)
+    setSynced(true)
   }
 
   useEffect(() => {
     // Start clean: anything left from the previous room would otherwise leak into
     // this one — most importantly its id, which decides where changes are written.
     roomIdRef.current = null
+    setSynced(false)
     setRoomNotFound(false)
     setError(null)
     setSyncError(null)
@@ -254,6 +258,7 @@ export function useSharedState(
           roomIdRef.current = (created as { id: string }).id
           setRoomName((created as { name: string | null }).name ?? null)
           applyState(fresh)
+          setSynced(true)
           ensureMembership((created as { id: string }).id)
         } else {
           setRoomNotFound(true)
@@ -404,7 +409,7 @@ export function useSharedState(
     }
   }
 
-  return { state, loading, error, syncError, clearSyncError: () => setSyncError(null), roomNotFound, roomName, renameRoom, updateState, deleteRoom }
+  return { state, loading, synced, error, syncError, clearSyncError: () => setSyncError(null), roomNotFound, roomName, renameRoom, updateState, deleteRoom }
 }
 
 export { WEEKDAYS }
