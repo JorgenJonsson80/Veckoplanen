@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../api/_types'
 
 const mocks = vi.hoisted(() => ({
   setVapidDetails: vi.fn(),
