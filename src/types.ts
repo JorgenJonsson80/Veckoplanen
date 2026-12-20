@@ -78,6 +78,9 @@ export interface SavedShoppingList {
 }
 
 export interface RoomState {
+  // Set on every save and only ever increases. Lets a save detect that someone
+  // else saved in the meantime. Missing in rooms last saved by older versions.
+  rev?: number
   meals: Record<string, string>
   checkedItems: Record<string, boolean>
   extraItems: ExtraItem[]
@@ -121,6 +124,6 @@ export interface Session {
 export type RecipeDraft = Omit<Recipe, 'id'> & { id: string | null }
 
 export type UpdateStateFn = (
-  updater: ((prev: RoomState) => RoomState) | RoomState,
+  updater: (prev: RoomState) => RoomState,
   activityEntry?: string
 ) => void

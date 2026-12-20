@@ -3,35 +3,12 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type { User } from '@supabase/supabase-js'
 import { useAppState } from './useAppState'
 import { getISOWeek } from '../utils/date'
-import type { RoomState } from '../types'
+import { server } from '../test/fakeSupabase'
 
 const ROOM_CODE = 'ABCD2345'
 const USER = { id: 'user-1' } as User
 
-const db = vi.hoisted(() => ({
-  state: {} as unknown,
-  writes: [] as Partial<RoomState>[],
-}))
-
-vi.mock('../lib/supabase', () => {
-  const channel = { on: () => channel, subscribe: () => channel }
-  return {
-    supabase: {
-      auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) },
-      channel: () => channel,
-      removeChannel: () => {},
-      from: () => ({
-        select: () => ({
-          eq: () => ({ maybeSingle: async () => ({ data: { id: 'room-1', name: 'Familjen', state: db.state }, error: null }) }),
-        }),
-        update: (values: { state: Partial<RoomState> }) => ({
-          eq: async () => { db.writes.push(values.state); return { error: null } },
-        }),
-        upsert: async () => ({ error: null }),
-      }),
-    },
-  }
-})
+vi.mock('../lib/supabase', async () => ({ supabase: (await import('../test/fakeSupabase')).fakeSupabase }))
 
 function storedRoom(lastShoppingWeek: string) {
   return {
@@ -42,11 +19,15 @@ function storedRoom(lastShoppingWeek: string) {
   }
 }
 
+function openRoomWith(state: unknown) {
+  server.rooms = [{ id: 'a', code: ROOM_CODE, name: 'Familjen', state }]
+}
+
 describe('useAppState — new week', () => {
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem('veckoplanen_session', JSON.stringify({ name: 'Anna', roomCode: ROOM_CODE, mode: 'create' }))
-    db.writes = []
+    server.reset()
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -54,18 +35,18 @@ describe('useAppState — new week', () => {
     { device: 'that has opened the room before', cached: true },
     { device: 'without a local copy of the room', cached: false },
   ])('clears the shopping list on a device $device', async ({ cached }) => {
-    db.state = storedRoom('2026-v1')
-    if (cached) localStorage.setItem(`veckoplanen_cache_${ROOM_CODE}`, JSON.stringify(db.state))
+    openRoomWith(storedRoom('2026-v1'))
+    if (cached) localStorage.setItem(`veckoplanen_cache_${ROOM_CODE}`, JSON.stringify(storedRoom('2026-v1')))
 
     const { result } = renderHook(() => useAppState(USER))
 
-    await waitFor(() => expect(db.writes).toHaveLength(1), { timeout: 2000 })
-    expect(db.writes[0]).toMatchObject({ extraItems: [], checkedItems: {}, lastShoppingWeek: getISOWeek(), meals: { måndag: 'Lasagne' } })
+    await waitFor(() => expect(server.saves).toHaveLength(1), { timeout: 2000 })
+    expect(server.room()).toMatchObject({ extraItems: [], checkedItems: {}, lastShoppingWeek: getISOWeek(), meals: { måndag: 'Lasagne' } })
     expect(result.current.extraItems).toEqual([])
   })
 
   it('leaves the list alone when it was already started this week', async () => {
-    db.state = storedRoom(getISOWeek())
+    openRoomWith(storedRoom(getISOWeek()))
     // Stale local copy from last week; someone else has since started the new list
     localStorage.setItem(`veckoplanen_cache_${ROOM_CODE}`, JSON.stringify(storedRoom('2026-v1')))
 
@@ -74,6 +55,6 @@ describe('useAppState — new week', () => {
     await new Promise(resolve => setTimeout(resolve, 600))
 
     expect(result.current.extraItems).toHaveLength(1)
-    expect(db.writes).toEqual([])
+    expect(server.saves).toEqual([])
   })
 })

@@ -2,17 +2,17 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { compareWeeksDesc } from '../utils/date'
 import { errMsg } from '../utils/error'
+import { isSameContent, mergeRoomState } from '../utils/mergeRoomState'
 import { parseRoomState } from '../utils/parseRoomState'
 import type { RoomState, Category, UpdateStateFn } from '../types'
 
 const WEEKDAYS = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag']
 
 const SYNC_DEBOUNCE_MS = 500
-const SYNC_RETRY_DELAY_MS = 4000
-// Ignore realtime echoes of our own writes for a bit after each keystroke —
-// otherwise a write we just made can come back over postgres_changes and
-// clobber characters typed after that write was sent but before it returned.
-const SELF_ECHO_SUPPRESS_MS = 2500
+const SYNC_RETRY_MIN_MS = 4000
+const SYNC_RETRY_MAX_MS = 60_000
+const MAX_SAVE_CONFLICTS = 8
+const ROOM_GONE = 'Rummet finns inte på servern'
 const MAX_ACTIVITY_LOG = 50
 const MAX_STATE_BYTES = 500_000
 const MAX_SAVED_WEEKS = 20
@@ -60,6 +60,9 @@ function pruneState(state: RoomState): RoomState {
     result.ateOut = result.ateOut.filter(e => new Date(e.date).getTime() > cutoff)
   }
 
+  if (result.activityLog?.length > MAX_ACTIVITY_LOG)
+    result.activityLog = result.activityLog.slice(0, MAX_ACTIVITY_LOG)
+
   return result
 }
 
@@ -67,18 +70,46 @@ function cacheKey(roomCode: string): string {
   return `veckoplanen_cache_${roomCode}`
 }
 
-function readCache(roomCode: string): RoomState | null {
+// Holds the server's version while this device has changes that aren't saved
+// yet. Together with the cache it tells what those changes are, so they can
+// still be saved after the app has been closed, e.g. in a store without signal.
+function unsavedBaseKey(roomCode: string): string {
+  return `veckoplanen_unsaved_base_${roomCode}`
+}
+
+function readStored(key: string): RoomState | null {
   try {
-    const raw = localStorage.getItem(cacheKey(roomCode))
+    const raw = localStorage.getItem(key)
     if (!raw) return null
     return parseRoomState(JSON.parse(raw))
   } catch { return null }
 }
 
-function writeCache(roomCode: string, state: RoomState): void {
+function writeStored(key: string, state: RoomState): void {
   try {
-    localStorage.setItem(cacheKey(roomCode), JSON.stringify(state))
+    localStorage.setItem(key, JSON.stringify(state))
   } catch { /* fullt localStorage – ignorera */ }
+}
+
+function readCache(roomCode: string): RoomState | null {
+  return readStored(cacheKey(roomCode))
+}
+
+function writeCache(roomCode: string, state: RoomState): void {
+  writeStored(cacheKey(roomCode), state)
+}
+
+function nextRev(current?: number): number {
+  return Math.max(Date.now(), (current ?? 0) + 1)
+}
+
+interface ServerRoom {
+  id: string
+  code: string
+  base: RoomState        // The room as last seen on the server
+  needsRefresh: boolean  // The server may have something newer than `base`
+  syncing: boolean
+  retryDelay: number
 }
 
 const STARTER_MEALS: Record<string, string> = {
@@ -130,11 +161,10 @@ export function useSharedState(
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [roomName, setRoomName] = useState<string | null>(initialRoomName)
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null)
-  const roomIdRef = useRef<string | null>(null)
-  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const writeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Null until the room has been loaded from the server; nothing is saved before that
+  const serverRoomRef = useRef<ServerRoom | null>(null)
+  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestStateRef = useRef<RoomState | null>(null)
-  const lastLocalEditRef = useRef(0)
   const userNameRef = useRef(userName)
   const defaultCategoriesRef = useRef(defaultCategories)
   const userIdRef = useRef(userId)
@@ -146,27 +176,129 @@ export function useSharedState(
   shouldCreateRef.current = shouldCreate
   initialRoomNameRef.current = initialRoomName
 
-  function applyState(newState: RoomState, code = roomCode): void {
-    if (code) writeCache(code, newState)
+  function showState(newState: RoomState | null): void {
     latestStateRef.current = newState
     setState(newState)
   }
 
-  function applyServerRoom(id: string, name: string | null, rawState: unknown): void {
-    const parsed = parseRoomState(rawState)
-    // Without a room id nothing is written back, so an unreadable room is left
-    // untouched on the server instead of being overwritten with defaults.
-    if (!parsed) throw new Error('Rummets sparade data kunde inte läsas. Ändringar sparas inte till servern.')
-    roomIdRef.current = id
+  function applyState(newState: RoomState, code: string): void {
+    writeCache(code, newState)
+    showState(newState)
+  }
+
+  function hasUnsavedChanges(room: ServerRoom): boolean {
+    return !!latestStateRef.current && !isSameContent(latestStateRef.current, room.base)
+  }
+
+  // Takes in the server's version while keeping what's been changed here
+  function receiveServerState(room: ServerRoom, remote: RoomState): void {
+    const local = latestStateRef.current
+    const merged = local ? mergeRoomState(room.base, local, remote) : remote
+    room.base = remote
+    applyState(merged === remote ? remote : pruneState(merged), room.code)
+    rememberUnsaved(room)
+  }
+
+  function rememberUnsaved(room: ServerRoom): void {
+    if (hasUnsavedChanges(room)) writeStored(unsavedBaseKey(room.code), room.base)
+    else localStorage.removeItem(unsavedBaseKey(room.code))
+  }
+
+  function openServerRoom(id: string, code: string, name: string | null, rawState: unknown): void {
+    const remote = parseRoomState(rawState)
+    // An unreadable room is left untouched on the server instead of being
+    // overwritten with defaults.
+    if (!remote) throw new Error('Rummets sparade data kunde inte läsas. Ändringar sparas inte till servern.')
+    const room: ServerRoom = {
+      id, code, needsRefresh: false, syncing: false, retryDelay: SYNC_RETRY_MIN_MS,
+      // Without unsaved changes the cache is the server's version as of last time
+      base: readStored(unsavedBaseKey(code)) ?? latestStateRef.current ?? remote,
+    }
+    serverRoomRef.current = room
     setRoomName(name)
-    applyState(parsed)
+    setError(null)
+    receiveServerState(room, remote)
     setSynced(true)
+    scheduleSync(0)
+  }
+
+  function scheduleSync(delay: number): void {
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    syncTimeoutRef.current = setTimeout(() => { syncTimeoutRef.current = null; void sync() }, delay)
+  }
+
+  // Saves local changes and fetches others'. A save only goes through if nobody
+  // else has saved since `base`; otherwise their version is merged in first.
+  async function sync(): Promise<void> {
+    const room = serverRoomRef.current
+    if (!supabase || !room || room.syncing) return
+    const isCurrent = () => serverRoomRef.current === room
+    room.syncing = true
+    try {
+      let conflicts = 0
+      while (room.needsRefresh || hasUnsavedChanges(room)) {
+        if (room.needsRefresh) {
+          const baseBefore = room.base
+          const { data, error: fetchError } = await supabase
+            .from('veckoplanen_rooms').select('name, state').eq('id', room.id).maybeSingle()
+          if (!isCurrent()) return
+          if (fetchError) throw fetchError
+          if (!data) throw new Error(ROOM_GONE)
+          // Something newer arrived over realtime meanwhile, so this may be outdated
+          if (room.base !== baseBefore) continue
+          const remote = parseRoomState(data.state)
+          if (!remote) throw new Error('Rummets sparade data kunde inte läsas.')
+          room.needsRefresh = false
+          setRoomName((data.name as string | null) ?? null)
+          receiveServerState(room, remote)
+          continue
+        }
+
+        const saved: RoomState = { ...latestStateRef.current!, rev: nextRev(room.base.rev) }
+        const update = supabase.from('veckoplanen_rooms').update({ state: saved }).eq('id', room.id)
+        const { data: updatedRows, error: writeError } = await (room.base.rev == null
+          ? update.is('state->>rev', null)
+          : update.eq('state->>rev', String(room.base.rev))
+        ).select('id')
+        if (!isCurrent()) return
+        if (writeError) throw writeError
+        if (!updatedRows?.length) {
+          conflicts += 1
+          if (conflicts > MAX_SAVE_CONFLICTS) throw new Error('För många samtidiga ändringar')
+          room.needsRefresh = true
+          continue
+        }
+        // Unless realtime already brought something that builds on this save
+        if ((room.base.rev ?? 0) < saved.rev!) room.base = saved
+        rememberUnsaved(room)
+      }
+      room.retryDelay = SYNC_RETRY_MIN_MS
+      setSyncError(null)
+    } catch (err) {
+      if (!isCurrent()) return
+      console.error('Supabase-synkfel:', errMsg(err))
+      if (hasUnsavedChanges(room)) {
+        setSyncError(errMsg(err) === ROOM_GONE
+          ? 'Rummet verkar inte finnas kvar på servern. Ändringarna sparas bara på den här enheten.'
+          : 'Kunde inte spara till servern – försöker igen. Ändringarna finns kvar på enheten.')
+      }
+      scheduleSync(room.retryDelay)
+      room.retryDelay = Math.min(room.retryDelay * 2, SYNC_RETRY_MAX_MS)
+    } finally {
+      room.syncing = false
+    }
+  }
+
+  function refreshFromServer(): void {
+    if (!serverRoomRef.current) return
+    serverRoomRef.current.needsRefresh = true
+    scheduleSync(0)
   }
 
   useEffect(() => {
     // Start clean: anything left from the previous room would otherwise leak into
-    // this one — most importantly its id, which decides where changes are written.
-    roomIdRef.current = null
+    // this one — most importantly where changes are saved.
+    serverRoomRef.current = null
     setSynced(false)
     setRoomNotFound(false)
     setError(null)
@@ -174,18 +306,17 @@ export function useSharedState(
     setRoomName(initialRoomNameRef.current)
 
     if (!roomCode) {
-      setState(defaultState(defaultCategoriesRef.current))
+      showState(defaultState(defaultCategoriesRef.current))
       setLoading(false)
       return
     }
 
     const cached = readCache(roomCode)
-    latestStateRef.current = cached
-    setState(cached ?? null)
+    showState(cached)
     setLoading(!cached)
 
     if (!supabase) {
-      setState(cached ?? defaultState(defaultCategoriesRef.current))
+      showState(cached ?? defaultState(defaultCategoriesRef.current))
       setLoading(false)
       return
     }
@@ -196,8 +327,10 @@ export function useSharedState(
     if (authLoading) return
 
     let cancelled = false
+    let initializing = false
 
     async function initRoom() {
+      initializing = true
       try {
         if (!shouldCreateRef.current) {
           const { data: joinedRows, error: joinError } = await supabase!
@@ -212,7 +345,7 @@ export function useSharedState(
             return
           }
 
-          applyServerRoom(joined.joined_room_id as string, (joined.room_name as string | null) ?? null, joined.room_state)
+          openServerRoom(joined.joined_room_id as string, roomCode!, (joined.room_name as string | null) ?? null, joined.room_state)
           return
         }
 
@@ -226,7 +359,7 @@ export function useSharedState(
         if (fetchError && fetchError.code !== 'PGRST116') throw fetchError
 
         if (data) {
-          applyServerRoom(data.id as string, (data.name as string | null) ?? null, data.state)
+          openServerRoom(data.id as string, roomCode!, (data.name as string | null) ?? null, data.state)
           ensureMembership(data.id as string)
         } else if (shouldCreateRef.current) {
           // Use the server-verified session here instead of the userId prop —
@@ -240,7 +373,7 @@ export function useSharedState(
             setLoading(false)
             return
           }
-          const fresh = readCache(roomCode!) ?? defaultState(defaultCategoriesRef.current)
+          const fresh = { ...(latestStateRef.current ?? defaultState(defaultCategoriesRef.current)), rev: nextRev() }
           const { data: created, error: createError } = await supabase!
             .from('veckoplanen_rooms')
             .insert({ code: roomCode, state: fresh, created_by: authUser?.id ?? null, name: initialRoomNameRef.current })
@@ -255,10 +388,7 @@ export function useSharedState(
             }
             throw createError
           }
-          roomIdRef.current = (created as { id: string }).id
-          setRoomName((created as { name: string | null }).name ?? null)
-          applyState(fresh)
-          setSynced(true)
+          openServerRoom((created as { id: string }).id, roomCode!, (created as { name: string | null }).name ?? null, fresh)
           ensureMembership((created as { id: string }).id)
         } else {
           setRoomNotFound(true)
@@ -266,11 +396,12 @@ export function useSharedState(
       } catch (err) {
         if (cancelled) return
         if (!readCache(roomCode!)) {
-          setState(defaultState(defaultCategoriesRef.current))
+          showState(defaultState(defaultCategoriesRef.current))
         }
         setError(errMsg(err))
         console.error('Supabase-fel vid ruminit:', errMsg(err))
       } finally {
+        initializing = false
         if (!cancelled) {
           setLoading(false)
           subscribeToRoom(roomCode!)
@@ -278,12 +409,28 @@ export function useSharedState(
       }
     }
 
+    // A phone that's been in a pocket has missed updates, and one that's about
+    // to go there shouldn't sit on unsaved ticks.
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') reconnect()
+      else void sync()
+    }
+
+    function reconnect() {
+      if (serverRoomRef.current) refreshFromServer()
+      else if (!initializing) void initRoom() // Opened without signal
+    }
+
     initRoom()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('online', reconnect)
     return () => {
       cancelled = true
+      serverRoomRef.current = null
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('online', reconnect)
       if (channelRef.current) supabase!.removeChannel(channelRef.current)
-      if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
-      if (writeDebounceRef.current) clearTimeout(writeDebounceRef.current)
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
     }
   }, [roomCode, authLoading])
 
@@ -313,95 +460,74 @@ export function useSharedState(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'veckoplanen_rooms', filter: `code=eq.${code}` },
         (payload) => {
-          if (Date.now() - lastLocalEditRef.current < SELF_ECHO_SUPPRESS_MS) return
-          const row = payload.new as { state: unknown; name?: string | null }
-          const parsed = parseRoomState(row.state)
-          if (parsed) applyState(parsed, code)
+          const row = payload.new as { state?: unknown; name?: string | null }
           if ('name' in row) setRoomName(row.name ?? null)
+          const room = serverRoomRef.current
+          if (!room || room.code !== code || !row.state) return
+          const remote = parseRoomState(row.state)
+          // Saved by an older version of the app: no telling how it relates to
+          // what we have, so ask the server for the current state instead.
+          if (remote?.rev == null) { refreshFromServer(); return }
+          // Our own save coming back, or one we've already seen the result of
+          if (room.base.rev != null && remote.rev <= room.base.rev) return
+          receiveServerState(room, remote)
+          if (hasUnsavedChanges(room)) scheduleSync(SYNC_DEBOUNCE_MS)
         }
       )
-      .subscribe()
+      // Also fires after a lost connection, when updates may have been missed
+      .subscribe(status => { if (status === 'SUBSCRIBED') refreshFromServer() })
     channelRef.current = channel
   }
 
   const updateState: UpdateStateFn = useCallback((updater, activityEntry) => {
-    lastLocalEditRef.current = Date.now()
-    setState(prev => {
-      let next = typeof updater === 'function' ? updater(prev!) : updater
+    const prev = latestStateRef.current
+    if (!prev) return
+    let next = updater(prev)
 
-      if (activityEntry && userName) {
-        const log = next.activityLog ?? []
-        next.activityLog = [
-          { user: userName, action: activityEntry, time: new Date().toISOString() },
-          ...log,
-        ].slice(0, MAX_ACTIVITY_LOG)
+    if (activityEntry && userName) {
+      next = {
+        ...next,
+        activityLog: [{ user: userName, action: activityEntry, time: new Date().toISOString() }, ...(next.activityLog ?? [])],
       }
+    }
+    if (next === prev) return
 
-      next = pruneState(next)
+    next = pruneState(next)
+    if (JSON.stringify(next).length > MAX_STATE_BYTES) {
+      setSyncError('Rummet har för mycket data. Ta bort gamla recept eller varor.')
+      return
+    }
+    // Keep only what survives being loaded again. Otherwise the server's version
+    // would always differ from ours and be saved over and over.
+    next = parseRoomState(next) ?? prev
 
-      const serialized = JSON.stringify(next)
-      if (serialized.length > MAX_STATE_BYTES) {
-        setSyncError('Rummet har för mycket data. Ta bort gamla recept eller varor.')
-        return prev
-      }
-
-      if (roomCode) writeCache(roomCode, next)
-
-      if (supabase && roomIdRef.current) {
-        const roomId = roomIdRef.current
-        latestStateRef.current = next
-
-        const attemptWrite = (isRetry: boolean) => {
-          const current = latestStateRef.current
-          if (!current) return
-          supabase!.from('veckoplanen_rooms')
-            .update({ state: current })
-            .eq('id', roomId)
-            .then(({ error: writeError }) => {
-              if (!writeError) {
-                if (retryTimeoutRef.current) {
-                  clearTimeout(retryTimeoutRef.current)
-                  retryTimeoutRef.current = null
-                }
-                setSyncError(null)
-                return
-              }
-              console.error('Supabase-uppdateringsfel:', writeError)
-              if (isRetry) {
-                setSyncError(writeError.message || 'Okänt synkfel')
-              } else {
-                setSyncError('Synkfel – försöker igen…')
-                if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
-                retryTimeoutRef.current = setTimeout(() => attemptWrite(true), SYNC_RETRY_DELAY_MS)
-              }
-            })
-        }
-
-        if (writeDebounceRef.current) clearTimeout(writeDebounceRef.current)
-        writeDebounceRef.current = setTimeout(() => {
-          writeDebounceRef.current = null
-          attemptWrite(false)
-        }, SYNC_DEBOUNCE_MS)
-      }
-
-      return next
-    })
+    if (!roomCode) { showState(next); return }
+    if (supabase && !localStorage.getItem(unsavedBaseKey(roomCode)))
+      writeStored(unsavedBaseKey(roomCode), serverRoomRef.current?.base ?? prev)
+    applyState(next, roomCode)
+    if (serverRoomRef.current) scheduleSync(SYNC_DEBOUNCE_MS)
+  // The helpers only touch refs and state setters, so any render's copy will do
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode, userName])
 
   async function renameRoom(newName: string): Promise<{ error: unknown }> {
     const trimmed = newName.trim() || null
     setRoomName(trimmed)
-    if (!supabase || !roomIdRef.current) return { error: null }
-    const { error: renameError } = await supabase.from('veckoplanen_rooms').update({ name: trimmed }).eq('id', roomIdRef.current)
+    if (!supabase || !serverRoomRef.current) return { error: null }
+    const { error: renameError } = await supabase.from('veckoplanen_rooms').update({ name: trimmed }).eq('id', serverRoomRef.current.id)
     return { error: renameError }
   }
 
   async function deleteRoom(): Promise<{ error: unknown }> {
-    if (roomCode) localStorage.removeItem(cacheKey(roomCode))
-    if (!supabase || !roomIdRef.current) return { error: null }
+    if (roomCode) {
+      localStorage.removeItem(cacheKey(roomCode))
+      localStorage.removeItem(unsavedBaseKey(roomCode))
+    }
+    const room = serverRoomRef.current
+    if (!supabase || !room) return { error: null }
     try {
-      await supabase.from('veckoplanen_room_members').delete().eq('room_id', roomIdRef.current)
-      const { error: delErr } = await supabase.from('veckoplanen_rooms').delete().eq('id', roomIdRef.current)
+      await supabase.from('veckoplanen_room_members').delete().eq('room_id', room.id)
+      const { error: delErr } = await supabase.from('veckoplanen_rooms').delete().eq('id', room.id)
       if (delErr) throw delErr
       return { error: null }
     } catch (err) {

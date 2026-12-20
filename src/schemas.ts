@@ -89,6 +89,7 @@ const StoreSchema = z.object({
 // Unknown keys are stripped when a room is loaded, so every field in RoomState
 // (types.ts) has to be listed here or it disappears on the next reload.
 export const RoomStateSchema = z.object({
+  rev: z.number().optional(),
   meals: z.record(z.string(), z.string()).default({}),
   checkedItems: z.record(z.string(), z.boolean()).default({}),
   extraItems: z.array(ExtraItemSchema).default([]),

@@ -154,7 +154,7 @@ export function useAppState(user: User | null, authLoading = false) {
     if (!synced || !state) return
     const lastWeek = state.lastShoppingWeek
     if (lastWeek !== currentWeek) {
-      updateState(prev => ({
+      updateState(prev => prev.lastShoppingWeek === currentWeek ? prev : ({
         ...prev,
         lastShoppingWeek: currentWeek,
         ...(lastWeek != null ? { checkedItems: {}, extraItems: [], weeklySpend: null } : {}),
