@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
-import { RoomStateSchema } from '../schemas'
+import { compareWeeksDesc } from '../utils/date'
 import { errMsg } from '../utils/error'
+import { parseRoomState } from '../utils/parseRoomState'
 import type { RoomState, Category, UpdateStateFn } from '../types'
-
-function parseRoomState(raw: unknown): RoomState | null {
-  const result = RoomStateSchema.safeParse(raw)
-  if (result.success) return result.data as RoomState
-  console.warn('RoomState-validering misslyckades:', result.error.issues)
-  return null
-}
 
 const WEEKDAYS = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag']
 
@@ -31,13 +25,13 @@ function pruneState(state: RoomState): RoomState {
   const result = { ...state }
 
   if (result.savedMeals) {
-    const entries = Object.entries(result.savedMeals).sort(([a], [b]) => b.localeCompare(a))
+    const entries = Object.entries(result.savedMeals).sort(([a], [b]) => compareWeeksDesc(a, b))
     if (entries.length > MAX_SAVED_WEEKS)
       result.savedMeals = Object.fromEntries(entries.slice(0, MAX_SAVED_WEEKS))
   }
 
   if (result.savedLists) {
-    const entries = Object.entries(result.savedLists).sort(([a], [b]) => b.localeCompare(a))
+    const entries = Object.entries(result.savedLists).sort(([a], [b]) => compareWeeksDesc(a, b))
     if (entries.length > MAX_SAVED_WEEKS)
       result.savedLists = Object.fromEntries(entries.slice(0, MAX_SAVED_WEEKS))
   }
@@ -56,7 +50,7 @@ function pruneState(state: RoomState): RoomState {
   }
 
   if (result.budgetHistory) {
-    const entries = Object.entries(result.budgetHistory).sort(([a], [b]) => b.localeCompare(a))
+    const entries = Object.entries(result.budgetHistory).sort(([a], [b]) => compareWeeksDesc(a, b))
     if (entries.length > MAX_BUDGET_WEEKS)
       result.budgetHistory = Object.fromEntries(entries.slice(0, MAX_BUDGET_WEEKS))
   }
@@ -156,7 +150,25 @@ export function useSharedState(
     setState(newState)
   }
 
+  function applyServerRoom(id: string, name: string | null, rawState: unknown): void {
+    const parsed = parseRoomState(rawState)
+    // Without a room id nothing is written back, so an unreadable room is left
+    // untouched on the server instead of being overwritten with defaults.
+    if (!parsed) throw new Error('Rummets sparade data kunde inte läsas. Ändringar sparas inte till servern.')
+    roomIdRef.current = id
+    setRoomName(name)
+    applyState(parsed)
+  }
+
   useEffect(() => {
+    // Start clean: anything left from the previous room would otherwise leak into
+    // this one — most importantly its id, which decides where changes are written.
+    roomIdRef.current = null
+    setRoomNotFound(false)
+    setError(null)
+    setSyncError(null)
+    setRoomName(initialRoomNameRef.current)
+
     if (!roomCode) {
       setState(defaultState(defaultCategoriesRef.current))
       setLoading(false)
@@ -196,9 +208,7 @@ export function useSharedState(
             return
           }
 
-          roomIdRef.current = joined.joined_room_id as string
-          setRoomName((joined.room_name as string | null) ?? null)
-          applyState(parseRoomState(joined.room_state) ?? defaultState(defaultCategoriesRef.current))
+          applyServerRoom(joined.joined_room_id as string, (joined.room_name as string | null) ?? null, joined.room_state)
           return
         }
 
@@ -212,9 +222,7 @@ export function useSharedState(
         if (fetchError && fetchError.code !== 'PGRST116') throw fetchError
 
         if (data) {
-          roomIdRef.current = data.id as string
-          setRoomName((data.name as string | null) ?? null)
-          applyState(parseRoomState(data.state) ?? defaultState(defaultCategoriesRef.current))
+          applyServerRoom(data.id as string, (data.name as string | null) ?? null, data.state)
           ensureMembership(data.id as string)
         } else if (shouldCreateRef.current) {
           // Use the server-verified session here instead of the userId prop —

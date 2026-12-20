@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import { User, Home, Key, ArrowLeft, Pencil, Trash2, Copy, Check, X } from 'lucide-react'
+import { User, Home, Key, ArrowLeft, Pencil, Trash2, Copy, Check, X, TriangleAlert } from 'lucide-react'
+import FirstRunSetup from './FirstRunSetup'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from '../utils/roomCode'
 import type { Session } from '../types'
 
@@ -19,6 +20,9 @@ interface Props {
   recentRoomsKey?: string | null
   userId?: string | null
   defaultName?: string
+  // True when this browser hasn't been used with the app before. That doesn't
+  // mean the account is new: it may already have rooms from another device.
+  isFirstTime?: boolean
 }
 
 async function findUniqueCode(): Promise<string> {
@@ -37,7 +41,7 @@ const MODE_OPTIONS = [
   { key: 'join', icon: Key, label: 'Gå med i rum', desc: 'Du har fått en kod av en familjemedlem.' },
 ] as const
 
-export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRooms = [], recentRoomsKey = null, userId, defaultName = '' }: Props) {
+export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRooms = [], recentRoomsKey = null, userId, defaultName = '', isFirstTime = false }: Props) {
   const [mode, setMode] = useState<'solo' | 'create' | 'join' | null>(initialJoinCode ? 'join' : null)
   const [recent, setRecent] = useState(recentRooms)
   const [name, setName] = useState(defaultName)
@@ -50,18 +54,25 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
 
   const [allRooms, setAllRooms] = useState<SupabaseRoom[]>([])
   const [roomsLoading, setRoomsLoading] = useState(true)
+  const [roomsError, setRoomsError] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [openingRoom, setOpeningRoom] = useState<SupabaseRoom | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
 
-  useEffect(() => {
+  const loadRooms = useCallback(async () => {
     if (!supabase) { setRoomsLoading(false); return }
-    supabase
+    setRoomsLoading(true)
+    const { data, error } = await supabase
       .from('veckoplanen_rooms')
       .select('id, code, created_by, name')
-      .then(({ data }) => { setAllRooms(data ?? []); setRoomsLoading(false) })
+    if (error) console.error('Kunde inte hämta rum:', error)
+    setRoomsError(!!error)
+    setAllRooms(data ?? [])
+    setRoomsLoading(false)
   }, [])
+
+  useEffect(() => { loadRooms() }, [loadRooms])
 
   useEffect(() => {
     if (mode !== 'create') return
@@ -133,6 +144,17 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
   const labelCls = 'block font-semibold text-primary text-sm mb-1.5'
   const roomRowCls = 'flex items-center flex-1 px-3.5 py-2.5 bg-bg border border-border rounded-xl cursor-pointer gap-2.5 text-left'
 
+  if (isFirstTime && roomsLoading) {
+    return (
+      <div className="min-h-screen bg-bg max-w-150 mx-auto flex items-center justify-center">
+        <p className="text-primary font-serif text-lg">Laddar...</p>
+      </div>
+    )
+  }
+  if (isFirstTime && !roomsError && allRooms.length === 0) {
+    return <FirstRunSetup onStart={onStart} initialJoinCode={initialJoinCode} defaultName={defaultName} />
+  }
+
   if (openingRoom) {
     const isCreator = openingRoom.created_by === userId
     return (
@@ -184,11 +206,16 @@ export default function RoomSetup({ onStart, onCancel, initialJoinCode, recentRo
         <h1 className="font-serif text-primary text-[28px] text-center mb-2">Veckoplanen</h1>
         <p className="text-secondary text-center mb-7 text-[15px]">Din familjens matsedel och handlingslista</p>
 
-        {(roomsLoading || allRooms.length > 0) && (
+        {(roomsLoading || roomsError || allRooms.length > 0) && (
           <div className="mb-5">
             <p className="text-secondary text-xs font-bold mb-2 tracking-[0.5px] uppercase">Dina rum</p>
             {roomsLoading ? (
               <p className="text-secondary text-sm py-2">Laddar rum...</p>
+            ) : roomsError ? (
+              <div className="text-sm text-warning py-1">
+                <p className="m-0 mb-2 flex items-center gap-1.5"><TriangleAlert size={14} className="shrink-0" /> Kunde inte hämta dina rum.</p>
+                <button onClick={loadRooms} className="px-3 py-1.5 bg-bg border border-border rounded-lg text-primary text-sm cursor-pointer font-[inherit]">Försök igen</button>
+              </div>
             ) : (
               allRooms.map(room => {
                 const isOwner = room.created_by === userId

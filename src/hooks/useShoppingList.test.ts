@@ -87,6 +87,39 @@ describe('useShoppingList', () => {
     ])
   })
 
+  it('does not suggest rebuying something that was only bought once', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-04-22T00:00:00Z').getTime())
+    const state = makeState({
+      purchaseHistory: {
+        Saffran: { lastBought: '2026-01-01T00:00:00.000Z', count: 1, cat: 'torrvara' },
+        // Bought once, then ticked and unticked by mistake
+        Tårtljus: { lastBought: '2026-04-01T00:00:00.000Z', count: 1, cat: 'torrvara', averageIntervalDays: 30 },
+        // Ticked twice the same day
+        Jäst: { lastBought: '2026-01-01T00:00:00.000Z', count: 2, cat: 'torrvara' },
+      },
+    })
+
+    const { result } = renderHook(() => useShoppingList(state, vi.fn() as unknown as UpdateStateFn, emptyIngredientMap, categories))
+
+    expect(result.current.suggestedRebuys).toEqual([])
+  })
+
+  it('suggests the most frequently bought items first and skips those already listed', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-04-22T00:00:00Z').getTime())
+    const state = makeState({
+      extraItems: [{ id: '1', name: 'smör', category: 'torrvara' }],
+      purchaseHistory: {
+        Senap: { lastBought: '2025-10-01T00:00:00.000Z', count: 2, averageIntervalDays: 30 },
+        Mjölk: { lastBought: '2026-04-10T00:00:00.000Z', count: 12, averageIntervalDays: 7 },
+        Smör: { lastBought: '2026-04-01T00:00:00.000Z', count: 8, averageIntervalDays: 14 },
+      },
+    })
+
+    const { result } = renderHook(() => useShoppingList(state, vi.fn() as unknown as UpdateStateFn, emptyIngredientMap, categories))
+
+    expect(result.current.suggestedRebuys.map(i => i.name)).toEqual(['Mjölk', 'Senap'])
+  })
+
 
   it('toggleItem unchecks a checked item and decrements count', () => {
     const lastBought = new Date().toISOString()
@@ -163,6 +196,31 @@ describe('useShoppingList', () => {
     const weekKey = Object.keys(next.budgetHistory ?? {})[0]
     expect(next.weeklySpend).toBe(840)
     expect(next.budgetHistory?.[weekKey]).toMatchObject({ budget: 900, spend: 840 })
+  })
+
+  it('keeps the impulse count when the spend is entered, changed or removed afterwards', () => {
+    vi.useFakeTimers({ now: new Date('2026-05-14T12:00:00Z') })
+    const record = { budget: 900, spend: null, savedAt: '2026-05-14T10:00:00Z', impulseCount: 3 }
+    let state = makeState({ budget: 900, budgetHistory: { '2026-v20': record } })
+    const updateState = ((updater: (prev: RoomState) => RoomState) => { state = updater(state) }) as UpdateStateFn
+    const { result } = renderHook(() => useShoppingList(state, updateState, ingredientMap, categories))
+
+    act(() => { result.current.setWeeklySpend(840) })
+    expect(state.budgetHistory?.['2026-v20']).toMatchObject({ spend: 840, impulseCount: 3 })
+    act(() => { result.current.setBudget(1000) })
+    expect(state.budgetHistory?.['2026-v20']).toMatchObject({ budget: 1000, spend: 840, impulseCount: 3 })
+    act(() => { result.current.setWeeklySpend(null) })
+    expect(state.budgetHistory?.['2026-v20']).toMatchObject({ spend: null, impulseCount: 3 })
+    vi.useRealTimers()
+  })
+
+  it('budgetSummary compares with the latest week, not week 9', () => {
+    const week = (spend: number) => ({ budget: 900, spend, savedAt: '2026-03-01T00:00:00Z' })
+    const state = makeState({ budgetHistory: { '2026-v9': week(500), '2026-v10': week(600), '2026-v11': week(700) } })
+
+    const { result } = renderHook(() => useShoppingList(state, vi.fn() as unknown as UpdateStateFn, ingredientMap, categories))
+
+    expect(result.current.budgetSummary.previous?.spend).toBe(700)
   })
 
   it('budgetSummary exposes current, previous and four week average', () => {

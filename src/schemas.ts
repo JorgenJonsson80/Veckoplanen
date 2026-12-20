@@ -18,6 +18,7 @@ const RecipeSchema = z.object({
   name: z.string().min(1).max(100),
   ingredients: z.array(IngredientSchema).max(100),
   portions: z.number().int().min(1).max(50).optional(),
+  imageUrl: z.string().max(2000).optional(),
 })
 
 const ActivityLogEntrySchema = z.object({
@@ -85,6 +86,8 @@ const StoreSchema = z.object({
   categoryOrder: z.array(z.string().max(64)).max(100),
 })
 
+// Unknown keys are stripped when a room is loaded, so every field in RoomState
+// (types.ts) has to be listed here or it disappears on the next reload.
 export const RoomStateSchema = z.object({
   meals: z.record(z.string(), z.string()).default({}),
   checkedItems: z.record(z.string(), z.boolean()).default({}),
@@ -106,6 +109,7 @@ export const RoomStateSchema = z.object({
   stores: z.array(StoreSchema).optional(),
   activeStoreId: z.string().nullable().optional(),
   householdSize: z.number().int().min(1).max(20).optional(),
+  mealPortions: z.record(z.string().max(20), z.number().min(1).max(1000)).optional(),
   ateOut: z.array(AteOutEntrySchema).optional(),
   lastShoppingWeek: z.string().max(20).optional(),
 })

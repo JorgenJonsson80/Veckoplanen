@@ -6,7 +6,6 @@ import ResetPasswordScreen from './components/ResetPasswordScreen'
 import ErrorBoundary from './components/ErrorBoundary'
 import Header from './components/Header'
 import Tabs, { type TabKey } from './components/Tabs'
-import FirstRunSetup from './components/FirstRunSetup'
 import { useAuth } from './hooks/useAuth'
 import { useAppState, getRecentRooms } from './hooks/useAppState'
 import AppContext from './context/AppContext'
@@ -77,10 +76,10 @@ export default function App() {
   const googleName: string = user.user_metadata?.full_name ?? user.user_metadata?.name ?? ''
 
   if (!app.session) {
-    if (isFirstTime) return <FirstRunSetup onStart={app.handleStart} initialJoinCode={pendingJoinCode} defaultName={googleName} />
     return (
       <RoomSetup
         onStart={app.handleStart}
+        isFirstTime={isFirstTime}
         initialJoinCode={pendingJoinCode}
         recentRooms={getRecentRooms(user.id)}
         recentRoomsKey={`veckoplanen_recent_rooms_${user.id}`}

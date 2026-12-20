@@ -25,6 +25,12 @@ export function getISOWeek(date: Date = new Date()): string {
   return `${d.getFullYear()}-v${weekNum}`
 }
 
+// Newest week first. Week keys aren't zero-padded, so a plain string sort would
+// put 2026-v9 ahead of 2026-v12.
+export function compareWeeksDesc(a: string, b: string): number {
+  return b.localeCompare(a, undefined, { numeric: true })
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
 
 export function getWeekLabel(weekKey: string): string {

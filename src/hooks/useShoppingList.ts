@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
-import { getISOWeek, getMonthKey } from '../utils/date'
+import { compareWeeksDesc, getISOWeek, getMonthKey } from '../utils/date'
 import type { RoomState, Category, ShoppingListItem, UpdateStateFn } from '../types'
+
+// One purchase says nothing about how often something is needed
+const MIN_PURCHASES_FOR_REBUY = 2
 
 interface IngredientInfo {
   amount: string
@@ -43,31 +46,31 @@ export function useShoppingList(
     const currentNames = new Set([
       ...Object.keys(ingredientMap),
       ...(state?.extraItems ?? []).map(i => i.name),
-    ])
+    ].map(name => name.toLowerCase()))
     return Object.entries(history)
       .filter(([name, record]) => {
         if (!record?.lastBought) return false
-        if (currentNames.has(name)) return false
-        const cat = categories.find(c => c.id === (record.cat || 'ovrigt'))
-        const shelfLife = cat?.shelfLife ?? 7
+        // The interval is only known once the item was bought on two different days
+        if (record.count < MIN_PURCHASES_FOR_REBUY || record.averageIntervalDays == null) return false
+        if (currentNames.has(name.toLowerCase())) return false
         const daysSince = (now - new Date(record.lastBought).getTime()) / 86400000
-        const intervalDays = record.averageIntervalDays ?? shelfLife
-        return daysSince >= Math.max(3, intervalDays * 0.8)
+        return daysSince >= Math.max(3, record.averageIntervalDays * 0.8)
       })
+      // Staples first, so the short list isn't filled with things bought long ago
+      .sort(([, a], [, b]) => b.count - a.count || a.lastBought!.localeCompare(b.lastBought!))
+      .slice(0, 8)
       .map(([name, record]) => ({
         name,
         catId: record.cat || categories[0]?.id || 'ovrigt',
         daysSince: Math.floor((now - new Date(record.lastBought!).getTime()) / 86400000),
-        intervalDays: record.averageIntervalDays,
+        intervalDays: record.averageIntervalDays!,
       }))
-      .sort((a, b) => b.daysSince - a.daysSince)
-      .slice(0, 8)
   }, [state?.purchaseHistory, state?.extraItems, ingredientMap, categories])
 
   const budgetSummary = useMemo(() => {
     const entries = Object.entries(budgetHistory)
       .filter(([, record]) => record.spend != null)
-      .sort(([a], [b]) => b.localeCompare(a))
+      .sort(([a], [b]) => compareWeeksDesc(a, b))
 
     const currentWeek = getISOWeek()
     const current = budgetHistory[currentWeek] ?? null
@@ -222,6 +225,7 @@ export function useShoppingList(
         next.budgetHistory = {
           ...(prev.budgetHistory ?? {}),
           [weekKey]: {
+            ...prev.budgetHistory?.[weekKey],
             budget: value,
             spend: prev.weeklySpend,
             savedAt: new Date().toISOString(),
@@ -236,7 +240,8 @@ export function useShoppingList(
     const weekKey = getISOWeek()
     updateState(prev => {
       if (value == null) {
-        const { [weekKey]: _removed, ...rest } = prev.budgetHistory ?? {}
+        const { [weekKey]: existing, ...rest } = prev.budgetHistory ?? {}
+        if (existing?.impulseCount) rest[weekKey] = { ...existing, spend: null }
         return { ...prev, weeklySpend: null, budgetHistory: rest }
       }
       return {
@@ -245,6 +250,7 @@ export function useShoppingList(
         budgetHistory: {
           ...(prev.budgetHistory ?? {}),
           [weekKey]: {
+            ...prev.budgetHistory?.[weekKey],
             budget: prev.budget ?? null,
             spend: value,
             savedAt: new Date().toISOString(),

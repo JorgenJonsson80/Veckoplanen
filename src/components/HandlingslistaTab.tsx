@@ -4,7 +4,7 @@ import {
   Wallet, X, Lightbulb, BarChart3, UtensilsCrossed, ArrowUp, ArrowDown,
   ShoppingCart, Package, ChevronUp, ChevronDown, Mic, PartyPopper,
 } from 'lucide-react'
-import { getWeekLabel } from '../utils/date'
+import { compareWeeksDesc, getWeekLabel } from '../utils/date'
 import { useAppContext } from '../context/AppContext'
 import { useVoiceDictation } from '../hooks/useVoiceDictation'
 import type { Store } from '../types'
@@ -317,11 +317,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
                 <div>
                   <span className="text-sm text-text font-medium">{item.name}</span>
                   <span className="text-xs text-text-muted ml-2">
-                    {item.intervalDays
-                      ? `brukar köpas var ${item.intervalDays < 14 ? `${Math.round(item.intervalDays)} dagar` : `${Math.round(item.intervalDays / 7)} veckor`}`
-                      : item.daysSince < 30
-                        ? `${item.daysSince} dagar sedan`
-                        : `${Math.round(item.daysSince / 7)} veckor sedan`}
+                    {`brukar köpas var ${item.intervalDays < 14 ? `${Math.round(item.intervalDays)} dagar` : `${Math.round(item.intervalDays / 7)} veckor`}`}
                   </span>
                 </div>
                 <button
@@ -414,7 +410,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
       {Object.keys(savedLists).length > 0 && (
         <div className="mt-6 border-t border-bg-subtle pt-5">
           <h3 className="font-serif text-primary text-lg mb-3 flex items-center gap-1.5"><Package size={18} /> Arkiverade listor</h3>
-          {Object.entries(savedLists).sort(([a], [b]) => b.localeCompare(a)).map(([week, data]) => {
+          {Object.entries(savedLists).sort(([a], [b]) => compareWeeksDesc(a, b)).map(([week, data]) => {
             const isOpen = openListKey === week
             return (
               <div key={week} className="rounded-xl border border-border mb-2 overflow-hidden">

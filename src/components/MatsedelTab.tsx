@@ -5,7 +5,7 @@ import {
   ChevronDown, Undo2, BookOpen,
 } from 'lucide-react'
 import { WEEKDAYS } from '../hooks/useSharedState'
-import { getWeekLabel, getDateForWeekday } from '../utils/date'
+import { compareWeeksDesc, getWeekLabel, getDateForWeekday } from '../utils/date'
 import { useAppContext } from '../context/AppContext'
 import { useVoiceDictation } from '../hooks/useVoiceDictation'
 import type { Recipe, RecipeDraft } from '../types'
@@ -511,7 +511,7 @@ export default function MatsedelTab({ onEditRecipe, onLoadFavoriteWeek, onGenera
       {Object.keys(savedMeals).length > 0 && (
         <div className="mt-6 border-t border-bg-subtle pt-5">
           <h3 className="font-serif text-primary text-lg mb-3 flex items-center gap-1.5"><Calendar size={18} /> Sparade matsedlar</h3>
-          {Object.entries(savedMeals).sort(([a], [b]) => b.localeCompare(a)).map(([week, data]) => {
+          {Object.entries(savedMeals).sort(([a], [b]) => compareWeeksDesc(a, b)).map(([week, data]) => {
             const isOpen = openMealKey === week
             const count = WEEKDAYS.filter(d => data.meals?.[d]).length
             return (
