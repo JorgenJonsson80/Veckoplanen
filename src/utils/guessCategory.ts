@@ -1,10 +1,16 @@
-import { GROCERY_WORDS } from '../constants/groceryWords'
+import { BAKING_WORDS, GROCERY_WORDS } from '../constants/groceryWords'
 import type { Category, PurchaseRecord } from '../types'
 
 const CATEGORY_BY_WORD = new Map(
   Object.entries(GROCERY_WORDS).flatMap(([categoryId, words]) => words.map(word => [word, categoryId] as const))
 )
 const PHRASES = [...CATEGORY_BY_WORD.keys()].filter(word => word.includes(' '))
+
+/** Where items go when nothing else fits. It can be renamed but not deleted. */
+export const FALLBACK_CATEGORY = 'ovrigt'
+
+// There's no built-in category for baking, but households add their own
+const BAKING_CATEGORY = /(^|[^a-zåäö])bak(a|ning|varor|hylla|hyllan|saker|grejer|ingredienser)?($|[^a-zåäö])/i
 
 const FROZEN = /(^| )(djup)?(fryst|frysta|frusen|frusna)( |$)/
 const DRIED_HERB = /(^| )(torkad|torkade|malen|mald|malet|malda) (\S+ )?(basilika|timjan|rosmarin|koriander|persilja|dill|mynta|chili|lök|vitlök|paprika)$/
@@ -40,52 +46,64 @@ function matchWord(word: string): string | undefined {
     for (const form of forms) {
       const part = form.slice(start)
       if (start > 0 && part.length < MIN_COMPOUND_PART) continue
-      const category = CATEGORY_BY_WORD.get(part)
-      if (category) return category
+      if (CATEGORY_BY_WORD.has(part)) return part
     }
   }
-  return CATEGORY_BY_WORD.get(word)
+  return CATEGORY_BY_WORD.has(word) ? word : undefined
 }
 
 // "kycklingklubba" says nothing at the end, but does at the beginning
 function matchStart(word: string): string | undefined {
   for (let end = word.length - 1; end >= MIN_COMPOUND_START; end -= 1) {
-    const category = CATEGORY_BY_WORD.get(word.slice(0, end))
-    if (category) return category
+    const part = word.slice(0, end)
+    if (CATEGORY_BY_WORD.has(part)) return part
   }
   return undefined
 }
 
-function lookUp(name: string): string | undefined {
-  const text = normalize(name)
-  if (FROZEN.test(text)) return 'frys'
-  if (DRIED_HERB.test(text)) return 'kryddor'
+// The known grocery word that a name boils down to
+function findWord(text: string): string | undefined {
   const phrase = PHRASES.find(p => ` ${text} `.includes(` ${p} `))
-  if (phrase) return CATEGORY_BY_WORD.get(phrase)
+  if (phrase) return phrase
   // The noun tends to come last: "riven ost", "strimlad kyckling"
   const words = text.split(' ').reverse()
   for (const match of [matchWord, matchStart]) {
     for (const word of words) {
-      const category = match(word)
-      if (category) return category
+      const found = match(word)
+      if (found) return found
     }
   }
   return undefined
 }
 
+function lookUp(name: string): { category?: string; isBaking?: boolean } {
+  const text = normalize(name)
+  if (FROZEN.test(text)) return { category: 'frys' }
+  if (DRIED_HERB.test(text)) return { category: 'kryddor' }
+  const word = findWord(text)
+  return word ? { category: CATEGORY_BY_WORD.get(word), isBaking: BAKING_WORDS.has(word) } : {}
+}
+
+export function fallbackCategory(categories: Category[]): string {
+  return categories.some(c => c.id === FALLBACK_CATEGORY) ? FALLBACK_CATEGORY : categories[0]?.id ?? FALLBACK_CATEGORY
+}
+
 /** Picks a category for an item: what the household used before, else a guess from its name. */
 export function guessCategory(name: string, categories: Category[], history: Record<string, PurchaseRecord> = {}): string {
   const exists = (id: string | undefined): id is string => categories.some(c => c.id === id)
-  const fallback = exists('ovrigt') ? 'ovrigt' : categories[0]?.id ?? 'ovrigt'
+  const fallback = fallbackCategory(categories)
   const key = name.trim().toLowerCase()
   if (!key) return fallback
 
+  const { category: standard, isBaking } = lookUp(name)
+  const guess = (isBaking ? categories.find(c => BAKING_CATEGORY.test(c.name))?.id : undefined) ?? standard
+
   const earlier = (history[name.trim()] ?? Object.entries(history).find(([n]) => n.toLowerCase() === key)?.[1])?.cat
   // New items used to end up in the first category, so that one may just be
-  // the old default and not something anybody chose.
-  if (exists(earlier) && earlier !== categories[0]?.id) return earlier
+  // the old default and not something anybody chose. The same goes for the
+  // standard category, which flour had before there was one for baking.
+  if (exists(earlier) && earlier !== categories[0]?.id && earlier !== standard) return earlier
 
-  const guess = lookUp(name)
   if (exists(guess)) return guess
   return exists(earlier) ? earlier : fallback
 }

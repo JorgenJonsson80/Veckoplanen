@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import {
   DndContext, closestCenter, PointerSensor,
   KeyboardSensor, useSensor, useSensors, DragOverlay,
@@ -10,11 +10,12 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, X, Home, Check, Users, Minus, Plus, Bell, Smartphone, TriangleAlert, Trash2, Monitor, Sun, Moon } from 'lucide-react'
-import NewCategoryForm from './NewCategoryForm'
+import { GripVertical, Pencil, Home, Check, Users, Minus, Plus, Bell, Smartphone, TriangleAlert, Trash2, Monitor, Sun, Moon } from 'lucide-react'
+import CategoryForm from './CategoryForm'
 import { useAppContext } from '../context/AppContext'
 import { usePushNotifications } from '../hooks/usePushNotifications'
 import { useTheme, type ThemePreference } from '../hooks/useTheme'
+import { FALLBACK_CATEGORY, fallbackCategory } from '../utils/guessCategory'
 import type { Category } from '../types'
 
 const THEME_OPTIONS: { key: ThemePreference; label: string; icon: typeof Monitor }[] = [
@@ -29,9 +30,8 @@ interface Props {
   onHome: () => void
 }
 
-function SortableCatItem({ cat, onRemove }: { cat: Category; onRemove: (id: string) => void }) {
+function SortableCatItem({ cat, isEditing, onEdit }: { cat: Category; isEditing: boolean; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cat.id })
-  const isCustom = cat.id.startsWith('custom_')
   return (
     <div
       ref={setNodeRef}
@@ -47,25 +47,22 @@ function SortableCatItem({ cat, onRemove }: { cat: Category; onRemove: (id: stri
       <span {...listeners} className="text-text-muted leading-none px-1.5 py-1 cursor-grab touch-none"><GripVertical size={18} /></span>
       <span className="text-[22px]">{cat.emoji}</span>
       <span className="flex-1 text-[15px] text-text">{cat.name}</span>
-      {isCustom && (
-        <button
-          aria-label="Ta bort kategori"
-          className="bg-error/10 border-0 rounded-md px-2 py-1 cursor-pointer text-error flex items-center"
-          onClick={() => onRemove(cat.id)}
-        ><X size={14} /></button>
-      )}
+      <button
+        aria-label={`Redigera ${cat.name}`}
+        aria-expanded={isEditing}
+        className="bg-transparent border-0 rounded-md p-2 -my-1 -mr-1 cursor-pointer text-secondary flex items-center"
+        onClick={onEdit}
+      ><Pencil size={16} /></button>
     </div>
   )
 }
 
 function CatDragGhost({ cat }: { cat: Category }) {
-  const isCustom = cat.id.startsWith('custom_')
   return (
     <div className="flex items-center bg-surface rounded-xl px-3 py-2.5 gap-2.5 cursor-grabbing select-none border-2 border-primary shadow-[0_12px_32px_rgba(45,80,22,0.25)]">
       <span className="text-text-muted leading-none"><GripVertical size={18} /></span>
       <span className="text-[22px]">{cat.emoji}</span>
       <span className="flex-1 text-[15px] text-text">{cat.name}</span>
-      {isCustom && <span className="w-7.75" />}
     </div>
   )
 }
@@ -81,12 +78,14 @@ export default function KategorierTab({ onDeleteRoom, onEnableSimpleMode, onHome
     setHouseholdSize,
     handleCatReorder: onReorder,
     addCategory: onAddCategory,
-    removeCategory: onRemoveCategory,
+    updateCategory,
+    removeCategory,
   } = useAppContext()
   const { supported: pushSupported, unsupportedReason, subscribed, loading: pushLoading, error: pushError, subscribe, unsubscribe } = usePushNotifications(session?.roomCode ?? null)
   const { theme, setTheme } = useTheme()
   const [activeCatId, setActiveCatId] = useState<string | null>(null)
   const [showNewCat, setShowNewCat] = useState(false)
+  const [editingCatId, setEditingCatId] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [roomNameDraft, setRoomNameDraft] = useState(roomName ?? '')
   const [roomNameSaved, setRoomNameSaved] = useState(false)
@@ -123,6 +122,20 @@ export default function KategorierTab({ onDeleteRoom, onEnableSimpleMode, onHome
     setShowNewCat(false)
   }
 
+  function renderEditForm(cat: Category) {
+    const others = categories.filter(c => c.id !== cat.id)
+    const itemsMoveTo = others.find(c => c.id === fallbackCategory(others))
+    return (
+      <CategoryForm
+        category={cat}
+        onSave={updated => { updateCategory(updated); setEditingCatId(null) }}
+        onCancel={() => setEditingCatId(null)}
+        onDelete={itemsMoveTo && cat.id !== FALLBACK_CATEGORY ? () => { removeCategory(cat.id); setEditingCatId(null) } : undefined}
+        itemsMoveTo={itemsMoveTo?.name}
+      />
+    )
+  }
+
   const ghostCat = activeCatId ? categories.find(c => c.id === activeCatId) : undefined
 
   return (
@@ -133,12 +146,17 @@ export default function KategorierTab({ onDeleteRoom, onEnableSimpleMode, onHome
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragStart={({ active }: DragStartEvent) => setActiveCatId(active.id as string)}
+        onDragStart={({ active }: DragStartEvent) => { setEditingCatId(null); setActiveCatId(active.id as string) }}
         onDragEnd={handleDragEnd}
         onDragCancel={() => setActiveCatId(null)}
       >
         <SortableContext items={categories.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          {categories.map(cat => <SortableCatItem key={cat.id} cat={cat} onRemove={onRemoveCategory} />)}
+          {categories.map(cat => (
+            <Fragment key={cat.id}>
+              <SortableCatItem cat={cat} isEditing={editingCatId === cat.id} onEdit={() => setEditingCatId(id => id === cat.id ? null : cat.id)} />
+              {editingCatId === cat.id && renderEditForm(cat)}
+            </Fragment>
+          ))}
         </SortableContext>
         <DragOverlay dropAnimation={{ duration: 180, easing: 'ease' }}>
           {ghostCat && <CatDragGhost cat={ghostCat} />}
@@ -151,7 +169,7 @@ export default function KategorierTab({ onDeleteRoom, onEnableSimpleMode, onHome
       >
         {showNewCat ? 'Avbryt' : '+ Lägg till kategori'}
       </button>
-      {showNewCat && <NewCategoryForm onAdd={handleAddCategory} />}
+      {showNewCat && <CategoryForm onSave={handleAddCategory} />}
 
       {session?.roomCode && (
         <div className="mt-8 pt-5 border-t border-border">

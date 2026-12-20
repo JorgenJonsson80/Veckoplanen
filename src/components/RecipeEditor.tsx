@@ -17,15 +17,20 @@ interface Props {
   onClose: () => void
 }
 
-function withIds(ings: Ingredient[]): IngredientWithId[] {
-  return (ings || []).map(i => ({ ...i, _id: (i as IngredientWithId)._id || crypto.randomUUID() }))
-}
-
 function emptyIngredient(): IngredientWithId {
   return { name: '', amount: '', category: 'ovrigt', _id: crypto.randomUUID(), _autoCategory: true }
 }
 
 export default function RecipeEditor({ recipe, categories, guessCategory, onSave, onDelete, onClose }: Props) {
+  function withIds(ings: Ingredient[]): IngredientWithId[] {
+    return ings.map(ing => ({
+      ...ing,
+      // The category may have been deleted since the recipe was saved
+      category: categories.some(c => c.id === ing.category) ? ing.category : guessCategory(ing.name),
+      _id: crypto.randomUUID(),
+    }))
+  }
+
   const [name, setName] = useState(recipe?.name || '')
   const [portions, setPortions] = useState(recipe?.portions ?? 4)
   const [imageUrl, setImageUrl] = useState(recipe?.imageUrl || '')

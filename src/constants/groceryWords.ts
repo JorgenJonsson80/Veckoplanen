@@ -32,7 +32,7 @@ export const GROCERY_WORDS: Record<string, string[]> = {
     'pasta', 'spagetti', 'spaghetti', 'makaroner', 'penne', 'fusilli', 'lasagneplattor', 'tagliatelle', 'nudlar', 'ris', 'couscous', 'bulgur', 'quinoa', 'matvete',
     'linser', 'mjöl', 'maizena', 'majsstärkelse', 'ströbröd', 'panko', 'havregryn', 'gryn', 'musli', 'granola', 'flingor', 'cornflakes', 'socker', 'sirap',
     'bakpulver', 'bikarbonat', 'kakao', 'gelatin', 'tacoskal', 'nachos', 'mannagryn', 'russin', 'potatismos', 'pannkaksmix', 'solrosfrö', 'solrosfrön', 'sesamfrö',
-    'sesamfrön', 'linfrö', 'linfrön', 'chiafrön', 'pumpafrön', 'mandelmjöl', 'risoni', 'torrjäst',
+    'sesamfrön', 'linfrö', 'linfrön', 'chiafrön', 'pumpafrön', 'mandelmjöl', 'risoni', 'torrjäst', 'strössel', 'glasyr', 'kristyr', 'mandelmassa', 'marsipan', 'hjorthornssalt', 'muffinsform', 'muffinsformar',
   ],
   konserver: [
     'krossade tomater', 'hela tomater', 'passerade tomater', 'crushade tomater', 'inlagd sill', 'körsbärstomater på burk', 'soltorkade tomater', 'tomatpure', 'tomatsås', 'pastasås', 'gräddsås', 'salsa', 'kokosmjölk',
@@ -43,7 +43,7 @@ export const GROCERY_WORDS: Record<string, string[]> = {
     'glass', 'glasspinne', 'glasspinnar', 'fiskpinne', 'fiskpinnar', 'pommes', 'pommes frites', 'köttbulle', 'ärta', 'ärter', 'wokmix', 'fryspizza', 'quorn', 'isbitar', 'vegobulle',
   ],
   kryddor: [
-    'krydda', 'salt', 'peppar', 'kryddpeppar', 'chilikrydda', 'chiliflakes', 'currypasta', 'curry', 'spiskummin', 'kanel', 'kardemumma', 'oregano', 'paprikapulver',
+    'krydda', 'salt', 'peppar', 'kryddpeppar', 'chilikrydda', 'chiliflakes', 'currypasta', 'curry', 'spiskummin', 'kanel', 'kardemumma', 'pepparkakskrydda', 'oregano', 'paprikapulver',
     'vitlökspulver', 'lökpulver', 'muskot', 'nejlika', 'saffran', 'ingefära', 'gurkmeja', 'lagerblad', 'buljong', 'buljongtärning', 'fond', 'olja', 'vinäger', 'ättika',
     'soja', 'sojasås', 'sås', 'ketchup', 'senap', 'majonnäs', 'dressing', 'pesto', 'sriracha', 'tabasco', 'sambal', 'vaniljsocker', 'miso', 'tahini', 'aioli', 'pepparrot', 'herbamare',
   ],
@@ -52,7 +52,7 @@ export const GROCERY_WORDS: Record<string, string[]> = {
     'energidryck', 'dryck', 'glögg', 'julmust', 'must', 'smoothie', 'oboy', "o'boy",
   ],
   snacks: [
-    'chips', 'godis', 'choklad', 'chokladkaka', 'popcorn', 'kex', 'nöt', 'nötter', 'jordnöt', 'mandel', 'lakrits', 'ostbåge', 'ostbågar', 'tuggummi', 'polkagris', 'snacks', 'dipp', 'dippmix',
+    'chips', 'godis', 'choklad', 'chokladkaka', 'blockchoklad', 'bakchoklad', 'popcorn', 'kex', 'nöt', 'nötter', 'jordnöt', 'mandel', 'lakrits', 'ostbåge', 'ostbågar', 'tuggummi', 'polkagris', 'snacks', 'dipp', 'dippmix',
     'kolor', 'marshmallows', 'halstablett', 'riskaka', 'riskakor', 'proteinbar', 'gelehallon',
   ],
   hygien: [
@@ -63,3 +63,10 @@ export const GROCERY_WORDS: Record<string, string[]> = {
   ],
   ovrigt: ['kattmat', 'hundmat', 'kattsand', 'djurmat', 'blomma', 'blommor', 'tändstickor', 'tidning'],
 }
+
+// Words from the list above that belong together in a category for baking, in
+// households that have one.
+export const BAKING_WORDS = new Set([
+  'mjöl', 'mandelmjöl', 'maizena', 'majsstärkelse', 'socker', 'vaniljsocker', 'sirap', 'bakpulver', 'bikarbonat', 'torrjäst', 'kakao', 'gelatin', 'strössel',
+  'glasyr', 'kristyr', 'mandelmassa', 'marsipan', 'hjorthornssalt', 'muffinsform', 'muffinsformar', 'kardemumma', 'pepparkakskrydda', 'blockchoklad', 'bakchoklad',
+])

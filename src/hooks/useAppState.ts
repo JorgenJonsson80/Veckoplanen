@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSharedState } from './useSharedState'
 import { useRecipes } from './useRecipes'
 import { useMealPlan } from './useMealPlan'
@@ -7,7 +7,7 @@ import { DEFAULT_CATEGORIES } from '../constants/categories'
 import { getISOWeek, getDateForWeekday } from '../utils/date'
 import { WEEKDAYS } from './useSharedState'
 import { buildIngredientMap } from '../utils/ingredients'
-import { guessCategory } from '../utils/guessCategory'
+import { FALLBACK_CATEGORY, fallbackCategory, guessCategory } from '../utils/guessCategory'
 import type { User } from '@supabase/supabase-js'
 import { errMsg } from '../utils/error'
 import type { Session, Category, Store, ShoppingListItem, RecipeDraft } from '../types'
@@ -113,10 +113,17 @@ export function useAppState(user: User | null, authLoading = false) {
 
   const mealPortions = state?.mealPortions ?? {}
 
-  const ingredientMap = useMemo(
-    () => buildIngredientMap(mealsForShopping, allRecipes, householdSize, mealPortions),
-    [mealsForShopping, allRecipes, householdSize, mealPortions]
+  // Items can belong to a category that has been deleted. Without this they
+  // would be counted but never shown.
+  const existingCategory = useCallback(
+    (id: string) => categories.some(c => c.id === id) ? id : fallbackCategory(categories),
+    [categories]
   )
+
+  const ingredientMap = useMemo(() => {
+    const map = buildIngredientMap(mealsForShopping, allRecipes, householdSize, mealPortions)
+    return Object.fromEntries(Object.entries(map).map(([name, info]) => [name, { ...info, category: existingCategory(info.category) }]))
+  }, [mealsForShopping, allRecipes, householdSize, mealPortions, existingCategory])
 
   const {
     meals,
@@ -186,17 +193,13 @@ export function useAppState(user: User | null, authLoading = false) {
     orderedCategories.forEach(cat => { grouped[cat.id] = [] })
     Object.entries(ingredientMap).forEach(([name, info]) => {
       if (hiddenIngredients.includes(name)) return
-      const catId = info.category || 'ovrigt'
-      if (!grouped[catId]) grouped[catId] = []
-      grouped[catId].push({ name, amount: info.amount, isExtra: false })
+      ;(grouped[info.category] ??= []).push({ name, amount: info.amount, isExtra: false })
     })
     extraItems.forEach(item => {
-      const catId = item.category || 'ovrigt'
-      if (!grouped[catId]) grouped[catId] = []
-      grouped[catId].push({ name: item.name, amount: '', isExtra: true, id: item.id })
+      ;(grouped[existingCategory(item.category)] ??= []).push({ name: item.name, amount: '', isExtra: true, id: item.id })
     })
     return grouped
-  }, [orderedCategories, ingredientMap, extraItems, hiddenIngredients])
+  }, [orderedCategories, ingredientMap, extraItems, hiddenIngredients, existingCategory])
 
   const totalItems = useMemo(() => Object.values(allItemsGrouped).flat().length, [allItemsGrouped])
   const checkedCount = useMemo(
@@ -219,12 +222,20 @@ export function useAppState(user: User | null, authLoading = false) {
   }
 
   function addCategory(cat: Category) {
-    updateState(prev => ({ ...prev, categories: [...(prev.categories ?? DEFAULT_CATEGORIES), cat] }))
+    updateState(prev => {
+      const existing = prev.categories ?? DEFAULT_CATEGORIES
+      // Adding back a deleted built-in category makes items find their way to it again
+      const builtIn = DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === cat.name.toLowerCase() && !existing.some(e => e.id === c.id))
+      return { ...prev, categories: [...existing, builtIn ? { ...builtIn, emoji: cat.emoji } : cat] }
+    })
+  }
+
+  function updateCategory({ id, name, emoji }: Category) {
+    updateState(prev => ({ ...prev, categories: (prev.categories ?? DEFAULT_CATEGORIES).map(c => c.id === id ? { ...c, name, emoji } : c) }))
   }
 
   function removeCategory(catId: string) {
-    const hasItems = Object.values(ingredientMap).some(i => i.category === catId) || (state?.extraItems ?? []).some(i => i.category === catId)
-    if (hasItems) { setAppError('Kategorin används av varor och kan inte tas bort.'); return }
+    if (catId === FALLBACK_CATEGORY) return
     updateState(prev => ({ ...prev, categories: (prev.categories ?? DEFAULT_CATEGORIES).filter(c => c.id !== catId) }))
   }
 
@@ -321,6 +332,7 @@ export function useAppState(user: User | null, authLoading = false) {
     saveRecipe,
     handleCatReorder,
     addCategory,
+    updateCategory,
     removeCategory,
     saveStore,
     deleteStore,
