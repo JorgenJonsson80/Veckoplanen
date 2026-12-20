@@ -2,10 +2,12 @@
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ],
-  "crons": [
-    {
+  "schedules": {
+    "notify-dinner": {
+      "schedule": "30 16 * * *",
+      "timezone": "Europe/Stockholm",
       "path": "/api/notify-dinner",
-      "schedule": "30 14 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
