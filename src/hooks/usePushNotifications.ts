@@ -12,6 +12,33 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   return view
 }
 
+async function saveSubscription(roomCode: string, sub: PushSubscription) {
+  const res = await fetch('/api/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roomCode, subscription: sub.toJSON() }),
+  })
+  if (!res.ok) throw new Error('Kunde inte spara prenumeration.')
+}
+
+/**
+ * Sends this device's push subscription to the server every time the app opens in a room.
+ * The toggle reads "on" from the browser alone, so a phone whose save once failed looked
+ * subscribed while the server had nothing, and it now heals itself on the next start.
+ * It also moves the reminders to the room the device is in now.
+ */
+export function useSyncPushSubscription(roomCode: string | null) {
+  useEffect(() => {
+    if (!roomCode || !VAPID_PUBLIC_KEY || !('serviceWorker' in navigator) || !('PushManager' in window)) return
+    let cancelled = false
+    navigator.serviceWorker.ready
+      .then(reg => reg.pushManager.getSubscription())
+      .then(sub => (sub && !cancelled ? saveSubscription(roomCode, sub) : undefined))
+      .catch(() => { /* Offline or the server is down: the next start tries again */ })
+    return () => { cancelled = true }
+  }, [roomCode])
+}
+
 export function usePushNotifications(roomCode: string | null) {
   const browserSupported = 'serviceWorker' in navigator && 'PushManager' in window
   const supported = browserSupported && !!VAPID_PUBLIC_KEY
@@ -47,12 +74,7 @@ export function usePushNotifications(roomCode: string | null) {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
       })
-      const res = await fetch('/api/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomCode, subscription: sub.toJSON() }),
-      })
-      if (!res.ok) throw new Error('Kunde inte spara prenumeration.')
+      await saveSubscription(roomCode, sub)
       setSubscribed(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Något gick fel.')

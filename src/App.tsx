@@ -8,6 +8,7 @@ import Header from './components/Header'
 import Tabs, { type TabKey } from './components/Tabs'
 import { useAuth } from './hooks/useAuth'
 import { useAppState, getRecentRooms } from './hooks/useAppState'
+import { useSyncPushSubscription } from './hooks/usePushNotifications'
 import AppContext from './context/AppContext'
 import type { RecipeDraft, Store } from './types'
 
@@ -30,6 +31,7 @@ const Loading = () => (
 export default function App() {
   const { user, loading: authLoading, isRecovery, signInWithPassword, signUp, signInWithMagicLink, resetPassword, updatePassword, signInWithGoogle, signOut } = useAuth()
   const app = useAppState(user ?? null, authLoading)
+  useSyncPushSubscription(user && !app.roomNotFound ? app.session?.roomCode ?? null : null)
 
   const pendingJoinCode = (() => {
     const match = window.location.pathname.match(/^\/join\/([A-Z0-9]{8})$/i)
