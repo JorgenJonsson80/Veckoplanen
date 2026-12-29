@@ -21,6 +21,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { onConflict: 'endpoint' }
     )
 
-  if (error) return res.status(500).json({ error: error.message })
+  if (error) {
+    console.error('Kunde inte spara prenumerationen:', error.code, error.message)
+    return res.status(500).json({ error: error.message })
+  }
   return res.status(200).json({ ok: true })
 }

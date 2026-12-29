@@ -37,7 +37,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('veckoplanen_rooms')
       .select('code, state')
       .range(offset, offset + PAGE_SIZE - 1)
-    if (error) return res.status(500).json({ error: error.message })
+    if (error) {
+      // Only the response carried the reason before, and nobody reads that
+      console.error('Kunde inte hämta rummen:', error.code, error.message)
+      return res.status(500).json({ error: error.message })
+    }
     if (data?.length) rooms.push(...data)
     if (!data?.length || data.length < PAGE_SIZE) break
     offset += PAGE_SIZE
@@ -50,10 +54,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const meal: string | undefined = room.state?.meals?.[today]
       if (!meal) return
 
-      const { data: subs } = await supabase
+      const { data: subs, error: subsError } = await supabase
         .from('veckoplanen_push_subscriptions')
         .select('subscription')
         .eq('room_code', room.code)
+      if (subsError) console.error('Kunde inte hämta prenumerationerna:', subsError.code, subsError.message)
 
       if (!subs?.length) return
 
