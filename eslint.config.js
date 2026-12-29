@@ -5,8 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  // Built copies of the app inside the native projects
-  globalIgnores(['dist', 'ios', 'android', 'coverage']),
+  // Built copies of the app inside the native projects, and the Expo app, which lints itself
+  globalIgnores(['dist', 'ios', 'android', 'coverage', 'mobile']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
