@@ -39,11 +39,33 @@ export function useSyncPushSubscription(roomCode: string | null) {
   }, [roomCode])
 }
 
+// The installed Capacitor app has no service worker, so it can never get web push
+function isNativeApp() {
+  return (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true
+}
+
+/** Says what to do instead, since on iPhone the fix is almost always where the app was opened */
+function explainNoPush() {
+  const ua = navigator.userAgent
+  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+  if (isNativeApp()) {
+    return apple
+      ? 'Notiser fungerar inte i den installerade appen. Öppna veckoplanen-nine.vercel.app i Safari, lägg till den på hemskärmen och slå på notiserna där.'
+      : 'Notiser fungerar inte i den installerade appen. Öppna veckoplanen-nine.vercel.app i Chrome och slå på notiserna där.'
+  }
+  if (!apple) return 'Din webbläsare stödjer inte push-notiser.'
+  const onHomeScreen = window.matchMedia?.('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return onHomeScreen
+    ? 'Notiser kräver iOS 16.4 eller senare. Uppdatera under Inställningar → Allmänt → Programuppdatering.'
+    : 'Notiser kommer bara när Veckoplanen ligger på hemskärmen. Tryck på dela-knappen, välj Lägg till på hemskärmen och öppna appen från ikonen.'
+}
+
 export function usePushNotifications(roomCode: string | null) {
   const browserSupported = 'serviceWorker' in navigator && 'PushManager' in window
   const supported = browserSupported && !!VAPID_PUBLIC_KEY
   const unsupportedReason = !browserSupported
-    ? 'Din webbläsare stödjer inte push-notiser.'
+    ? explainNoPush()
     : !VAPID_PUBLIC_KEY
       ? 'Push-notiser ej konfigurerade (VAPID-nyckel saknas).'
       : null

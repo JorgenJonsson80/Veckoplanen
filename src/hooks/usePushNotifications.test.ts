@@ -86,3 +86,58 @@ describe('useSyncPushSubscription', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('the message when push is missing', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15'
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
+
+  function device(ua: string, { touchPoints = 0, homeScreen = false, nativeApp = false } = {}) {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua })
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => touchPoints })
+    Object.defineProperty(navigator, 'standalone', { configurable: true, get: () => homeScreen })
+    if (nativeApp) Object.defineProperty(window, 'Capacitor', { configurable: true, value: { isNativePlatform: () => true } })
+  }
+
+  async function message() {
+    vi.resetModules()
+    const { usePushNotifications } = await import('./usePushNotifications')
+    return renderHook(() => usePushNotifications(null)).result.current
+  }
+
+  afterEach(() => {
+    for (const key of ['userAgent', 'maxTouchPoints', 'standalone']) Reflect.deleteProperty(navigator, key)
+    Reflect.deleteProperty(window, 'Capacitor')
+  })
+
+  it('tells an iPhone in Safari to put the app on the home screen', async () => {
+    device(IPHONE)
+    const push = await message()
+    expect(push.supported).toBe(false)
+    expect(push.unsupportedReason).toMatch(/Lägg till på hemskärmen/)
+  })
+
+  it('treats an iPad, which says it is a Mac, like an iPhone', async () => {
+    device(MAC, { touchPoints: 5 })
+    expect((await message()).unsupportedReason).toMatch(/Lägg till på hemskärmen/)
+  })
+
+  it('asks for a newer iOS when the app is already on the home screen', async () => {
+    device(IPHONE, { homeScreen: true })
+    expect((await message()).unsupportedReason).toMatch(/iOS 16\.4/)
+  })
+
+  it('sends people from the installed app to the web app', async () => {
+    device(IPHONE, { nativeApp: true })
+    expect((await message()).unsupportedReason).toMatch(/installerade appen.*Safari.*hemskärmen/)
+    device(ANDROID, { nativeApp: true })
+    expect((await message()).unsupportedReason).toMatch(/installerade appen.*Chrome/)
+  })
+
+  it('keeps the plain message on other devices, a Mac included', async () => {
+    device(ANDROID)
+    expect((await message()).unsupportedReason).toBe('Din webbläsare stödjer inte push-notiser.')
+    device(MAC)
+    expect((await message()).unsupportedReason).toBe('Din webbläsare stödjer inte push-notiser.')
+  })
+})
