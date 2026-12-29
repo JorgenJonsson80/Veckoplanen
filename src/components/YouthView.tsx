@@ -107,6 +107,7 @@ export default function YouthView({ onSwitchToFull }: Props) {
                 className={`flex items-center px-4 py-3${i < extraItems.length - 1 ? ' border-b border-border' : ''}`}
               >
                 <span className="flex-1 text-base">{item.name}</span>
+                {item.amount && <span className="text-sm text-secondary ml-2">{item.amount}</span>}
                 <button
                   onClick={() => removeExtraItem(item.id)}
                   className="w-10 h-10 -my-2 -mr-2 text-secondary border-0 bg-transparent cursor-pointer ml-2 flex items-center justify-center"

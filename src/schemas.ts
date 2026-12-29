@@ -38,6 +38,7 @@ const ExtraItemSchema = z.object({
   id: z.string().max(64),
   name: z.string().min(1).max(100),
   category: z.string().max(64),
+  amount: z.string().max(50).optional(),
   addedDuringShopping: z.boolean().optional(),
 })
 
@@ -121,6 +122,7 @@ export const RoomStateSchema = z.object({
   mealPortions: z.record(z.string().max(20), z.number().min(1).max(1000)).optional(),
   ateOut: z.array(AteOutEntrySchema).optional(),
   mealWishes: z.array(MealWishSchema).max(100).optional(),
+  itemCategories: z.record(z.string().max(100), z.string().max(64)).optional(),
   lastShoppingWeek: z.string().max(20).optional(),
 })
 

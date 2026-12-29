@@ -47,6 +47,14 @@ describe('mergeRoomState', () => {
     expect(parseRoomState(JSON.parse(JSON.stringify(merged)))?.mealWishes).toEqual(merged.mealWishes)
   })
 
+  it('keeps the categories that two people pick for items at the same time', () => {
+    const local = { ...base, itemCategories: { mjöl: 'a' } }
+    const remote = { ...base, rev: 2, itemCategories: { ost: 'b' } }
+    const merged = mergeRoomState(base, local, remote)
+    expect(merged.itemCategories).toEqual({ mjöl: 'a', ost: 'b' })
+    expect(parseRoomState(JSON.parse(JSON.stringify(merged)))?.itemCategories).toEqual({ mjöl: 'a', ost: 'b' })
+  })
+
   it('counts one purchase when both tick the same item', () => {
     const bought = (count: number) => ({ Mjölk: { count, lastBought: `2026-12-0${count}T00:00:00.000Z` } })
     const merged = mergeRoomState(

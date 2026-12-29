@@ -84,16 +84,30 @@ function lookUp(name: string): { category?: string; isBaking?: boolean } {
   return word ? { category: CATEGORY_BY_WORD.get(word), isBaking: BAKING_WORDS.has(word) } : {}
 }
 
+/** How an item is looked up among the categories the household picked by hand. */
+export function itemKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
 export function fallbackCategory(categories: Category[]): string {
   return categories.some(c => c.id === FALLBACK_CATEGORY) ? FALLBACK_CATEGORY : categories[0]?.id ?? FALLBACK_CATEGORY
 }
 
-/** Picks a category for an item: what the household used before, else a guess from its name. */
-export function guessCategory(name: string, categories: Category[], history: Record<string, PurchaseRecord> = {}): string {
+/**
+ * Picks a category for an item: where the household put it by hand, else what
+ * it used before, else a guess from its name.
+ */
+export function guessCategory(
+  name: string,
+  categories: Category[],
+  history: Record<string, PurchaseRecord> = {},
+  chosen: Record<string, string> = {},
+): string {
   const exists = (id: string | undefined): id is string => categories.some(c => c.id === id)
   const fallback = fallbackCategory(categories)
-  const key = name.trim().toLowerCase()
+  const key = itemKey(name)
   if (!key) return fallback
+  if (exists(chosen[key])) return chosen[key]
 
   const { category: standard, isBaking } = lookUp(name)
   const guess = (isBaking ? categories.find(c => BAKING_CATEGORY.test(c.name))?.id : undefined) ?? standard

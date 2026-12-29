@@ -8,7 +8,9 @@ import { compareWeeksDesc, getWeekLabel } from '../utils/date'
 import { useAppContext } from '../context/AppContext'
 import { useVoiceDictation } from '../hooks/useVoiceDictation'
 import { useKeepScreenOn } from '../hooks/useKeepScreenOn'
-import type { Store } from '../types'
+import type { ItemChanges } from '../hooks/useShoppingList'
+import type { ShoppingListItem, Store } from '../types'
+import ItemEditor from './ItemEditor'
 
 interface Props {
   onEditStore: (store: Store) => void
@@ -24,6 +26,8 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     toggleItem: onToggleItem,
     removeExtraItem: onRemoveExtraItem,
     addExtraItem: onAddExtraItem,
+    updateExtraItem: onUpdateExtraItem,
+    setIngredientCategory: onSetIngredientCategory,
     guessCategory,
     hideIngredient: onHideIngredient,
     restoreIngredients: onRestoreIngredients,
@@ -52,6 +56,9 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
   const [spendInput, setSpendInput] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const [showCelebration, setShowCelebration] = useState(false)
+  const [editingCat, setEditingCat] = useState<string | null>(null)
+  const [movedNote, setMovedNote] = useState<string | null>(null)
+  const movedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const prevCheckedCount = useRef(0)
 
   const { isListening, isSupported: voiceSupported, error: voiceError, toggle: toggleVoice } = useVoiceDictation({
@@ -115,6 +122,26 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
     setNewExtraCat('')
     setExtraSuggestions([])
   }
+
+  // An item that leaves the category being edited would otherwise just vanish
+  function handleItemChange(item: ShoppingListItem, changes: ItemChanges, itemsInCategory: number) {
+    if (item.isExtra) onUpdateExtraItem(item.id!, changes)
+    else if (changes.category) onSetIngredientCategory(item.name, changes.category)
+    const target = changes.category && categories.find(c => c.id === changes.category)
+    if (!target) return
+    if (itemsInCategory === 1) setEditingCat(null)
+    setMovedNote(`${changes.name ?? item.name} flyttades till ${target.emoji} ${target.name}`)
+    clearTimeout(movedTimer.current)
+    movedTimer.current = setTimeout(() => setMovedNote(null), 3000)
+  }
+
+  function handleItemRemove(item: ShoppingListItem, itemsInCategory: number) {
+    if (item.isExtra) onRemoveExtraItem(item.id!)
+    else onHideIngredient(item.name)
+    if (itemsInCategory === 1) setEditingCat(null)
+  }
+
+  useEffect(() => () => clearTimeout(movedTimer.current), [])
 
   function handleQuickInput(value: string) {
     setQuickInput(value)
@@ -221,14 +248,43 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
         </div>
       )}
 
+      {movedNote && !editingCat && (
+        <p role="status" className="m-0 mb-3 text-sm text-primary flex items-center gap-1.5"><Check size={14} /> {movedNote}</p>
+      )}
+
       {/* Varor per kategori */}
       {orderedCategories.map(cat => {
         const items = allItemsGrouped[cat.id] || []
         if (items.length === 0) return null
+        const editing = editingCat === cat.id
         return (
-          <div key={cat.id} className="mb-4">
-            <h3 className="text-sm font-bold text-secondary mb-2 uppercase tracking-[0.5px]">{cat.emoji} {cat.name}</h3>
-            {items.map((item, idx) => {
+          <section key={cat.id} className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h3 className="text-sm font-bold text-secondary uppercase tracking-[0.5px]">{cat.emoji} {cat.name}</h3>
+              <button
+                type="button"
+                onClick={() => setEditingCat(editing ? null : cat.id)}
+                aria-label={editing ? `Klar med ${cat.name}` : `Ändra varor i ${cat.name}`}
+                className={`shrink-0 h-9 px-3 rounded-full text-xs cursor-pointer font-[inherit] flex items-center gap-1.5 ${editing ? 'bg-primary text-white border-0' : 'bg-transparent text-text-muted border-0'}`}
+              >
+                {editing ? <><Check size={14} /> Klar</> : <><Pencil size={13} /> Ändra</>}
+              </button>
+            </div>
+            {editing && movedNote && (
+              <p role="status" className="m-0 mb-2 text-sm text-primary flex items-center gap-1.5"><Check size={14} /> {movedNote}</p>
+            )}
+            {editing && items.map(item => (
+              <ItemEditor
+                key={item.isExtra ? item.id : `ingrediens:${item.name}`}
+                item={item}
+                category={cat.id}
+                categories={categories}
+                isTaken={name => allItemNames.includes(name.toLowerCase())}
+                onChange={changes => handleItemChange(item, changes, items.length)}
+                onRemove={() => handleItemRemove(item, items.length)}
+              />
+            ))}
+            {!editing && items.map((item, idx) => {
               const checked = !!checkedItems[item.name]
               return (
                 <div key={idx} className={`flex items-center rounded-lg mb-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)] ${checked ? 'bg-surface-muted' : 'bg-surface'}`}>
@@ -245,7 +301,7 @@ export default function HandlingslistaTab({ onEditStore, onNewStore }: Props) {
                 </div>
               )
             })}
-          </div>
+          </section>
         )
       })}
 

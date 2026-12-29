@@ -21,7 +21,7 @@ function App() {
 
 const settings = () => within(screen.getByRole('region', { name: 'Kategorier' }))
 const list = () => within(screen.getByRole('region', { name: 'Lista' }))
-const itemsUnder = (heading: RegExp) => within(list().getByRole('heading', { name: heading }).parentElement!)
+const itemsUnder = (heading: RegExp) => within(list().getByRole('heading', { name: heading }).closest('section')!)
 const edit = (name: string) => userEvent.click(settings().getByRole('button', { name: `Redigera ${name}` }))
 const nameField = () => settings().getByLabelText('Kategorins namn')
 const categoryNames = () => settings().getAllByRole('button', { name: /^Redigera / }).map(b => b.getAttribute('aria-label')!.slice('Redigera '.length))

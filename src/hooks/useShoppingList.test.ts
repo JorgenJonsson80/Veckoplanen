@@ -174,6 +174,54 @@ describe('useShoppingList', () => {
     expect(next.extraItems).toHaveLength(0)
   })
 
+  describe('editing items', () => {
+    function update(state: RoomState, call: (list: ReturnType<typeof useShoppingList>) => void) {
+      const updateState = vi.fn() as unknown as UpdateStateFn
+      const { result } = renderHook(() => useShoppingList(state, updateState, ingredientMap, categories))
+      act(() => { call(result.current) })
+      const [updater, activity] = (updateState as ReturnType<typeof vi.fn>).mock.calls[0]
+      return { next: updater(state) as RoomState, activity: activity as string }
+    }
+
+    it('renames an own item and moves its tick along', () => {
+      const state = makeState({ extraItems: [{ id: 'a', name: 'Mjlk', category: 'torrvara' }], checkedItems: { Mjlk: true } })
+      const { next, activity } = update(state, list => list.updateExtraItem('a', { name: ' Mjölk ' }))
+      expect(next.extraItems[0].name).toBe('Mjölk')
+      expect(next.checkedItems).toEqual({ Mjölk: true })
+      expect(next.itemCategories).toBeUndefined()
+      expect(activity).toBe('ändrade "Mjlk"')
+    })
+
+    it('sets and clears the amount of an own item', () => {
+      const state = makeState({ extraItems: [{ id: 'a', name: 'Mjölk', category: 'torrvara' }] })
+      const { next } = update(state, list => list.updateExtraItem('a', { amount: ' 3 liter ' }))
+      expect(next.extraItems[0].amount).toBe('3 liter')
+      const { next: cleared } = update(next, list => list.updateExtraItem('a', { amount: '' }))
+      expect('amount' in cleared.extraItems[0]).toBe(false)
+    })
+
+    it('ignores an empty name', () => {
+      const state = makeState({ extraItems: [{ id: 'a', name: 'Mjölk', category: 'torrvara' }] })
+      const { next } = update(state, list => list.updateExtraItem('a', { name: '  ' }))
+      expect(next.extraItems[0].name).toBe('Mjölk')
+    })
+
+    it('remembers where an own item was moved', () => {
+      const state = makeState({ extraItems: [{ id: 'a', name: 'Köttbullar', category: 'torrvara' }] })
+      const { next, activity } = update(state, list => list.updateExtraItem('a', { category: 'kott' }))
+      expect(next.extraItems[0].category).toBe('kott')
+      expect(next.itemCategories).toEqual({ köttbullar: 'kott' })
+      expect(activity).toBe('flyttade "Köttbullar" till Kött')
+    })
+
+    it('remembers where an ingredient was moved, by its name in lower case', () => {
+      const state = makeState({ itemCategories: { ost: 'kott' } })
+      const { next, activity } = update(state, list => list.setIngredientCategory('Köttfärs', 'torrvara'))
+      expect(next.itemCategories).toEqual({ ost: 'kott', köttfärs: 'torrvara' })
+      expect(activity).toBe('flyttade "Köttfärs" till Torrvaror')
+    })
+  })
+
   it('clearChecked empties checkedItems', () => {
     const state = makeState({ checkedItems: { Köttfärs: true } })
     const updateState = vi.fn() as unknown as UpdateStateFn

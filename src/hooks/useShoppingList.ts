@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { compareWeeksDesc, getISOWeek, getMonthKey } from '../utils/date'
+import { itemKey } from '../utils/guessCategory'
 import type { RoomState, Category, ShoppingListItem, UpdateStateFn } from '../types'
 
 // One purchase says nothing about how often something is needed
@@ -8,6 +9,12 @@ const MIN_PURCHASES_FOR_REBUY = 2
 interface IngredientInfo {
   amount: string
   category: string
+}
+
+export interface ItemChanges {
+  name?: string
+  amount?: string
+  category?: string
 }
 
 function getUpdatedAverageInterval(existingInterval: number | undefined, lastBought: string | null | undefined, now: number): number | undefined {
@@ -134,6 +141,53 @@ export function useShoppingList(
   const removeExtraItem = useCallback((id: string) => {
     updateState(prev => ({ ...prev, extraItems: (prev.extraItems ?? []).filter(i => i.id !== id) }))
   }, [updateState])
+
+  const categoryName = useCallback(
+    (id: string) => categories.find(c => c.id === id)?.name ?? id,
+    [categories]
+  )
+
+  // Changes one of the household's own items. A tick follows the item to its
+  // new name, and a new category is remembered for the next time it's added.
+  const updateExtraItem = useCallback((id: string, changes: ItemChanges) => {
+    const name = changes.name?.trim()
+    const amount = changes.amount?.trim()
+    const { category } = changes
+    const old = state?.extraItems?.find(i => i.id === id)
+    const activity = category && category !== old?.category
+      ? `flyttade "${name || old?.name}" till ${categoryName(category)}`
+      : `ändrade "${old?.name ?? name}"`
+    updateState(prev => {
+      const item = (prev.extraItems ?? []).find(i => i.id === id)
+      if (!item) return prev
+      const updated = { ...item }
+      if (name) updated.name = name
+      if (amount !== undefined) {
+        if (amount) updated.amount = amount
+        else delete updated.amount
+      }
+      if (category) updated.category = category
+      const next = { ...prev, extraItems: (prev.extraItems ?? []).map(i => i.id === id ? updated : i) }
+      if (updated.name !== item.name && prev.checkedItems?.[item.name] != null) {
+        const checkedItems = { ...prev.checkedItems, [updated.name]: prev.checkedItems[item.name] }
+        delete checkedItems[item.name]
+        next.checkedItems = checkedItems
+      }
+      if (category && category !== item.category) {
+        next.itemCategories = { ...(prev.itemCategories ?? {}), [itemKey(updated.name)]: category }
+      }
+      return next
+    }, activity)
+  }, [updateState, state?.extraItems, categoryName])
+
+  // Ingredients come from the recipes, so the category is kept by name and
+  // applies every week, to every recipe with the ingredient.
+  const setIngredientCategory = useCallback((name: string, category: string) => {
+    updateState(prev => ({
+      ...prev,
+      itemCategories: { ...(prev.itemCategories ?? {}), [itemKey(name)]: category },
+    }), `flyttade "${name}" till ${categoryName(category)}`)
+  }, [updateState, categoryName])
 
   const hideIngredient = useCallback((name: string) => {
     updateState(prev => ({ ...prev, hiddenIngredients: [...(prev.hiddenIngredients ?? []), name] }))
@@ -285,6 +339,8 @@ export function useShoppingList(
     saveWeeklyList,
     addExtraItem,
     removeExtraItem,
+    updateExtraItem,
+    setIngredientCategory,
     hideIngredient,
     restoreIngredients,
     clearChecked,

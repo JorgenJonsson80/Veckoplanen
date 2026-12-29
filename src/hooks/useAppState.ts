@@ -7,7 +7,7 @@ import { DEFAULT_CATEGORIES } from '../constants/categories'
 import { getISOWeek, getDateForWeekday } from '../utils/date'
 import { WEEKDAYS } from './useSharedState'
 import { buildIngredientMap } from '../utils/ingredients'
-import { FALLBACK_CATEGORY, fallbackCategory, guessCategory } from '../utils/guessCategory'
+import { FALLBACK_CATEGORY, fallbackCategory, guessCategory, itemKey } from '../utils/guessCategory'
 import type { User } from '@supabase/supabase-js'
 import { errMsg } from '../utils/error'
 import type { Session, Category, Store, ShoppingListItem, RecipeDraft } from '../types'
@@ -120,10 +120,16 @@ export function useAppState(user: User | null, authLoading = false) {
     [categories]
   )
 
+  const itemCategories = useMemo(() => state?.itemCategories ?? {}, [state?.itemCategories])
+
   const ingredientMap = useMemo(() => {
     const map = buildIngredientMap(mealsForShopping, allRecipes, householdSize, mealPortions)
-    return Object.fromEntries(Object.entries(map).map(([name, info]) => [name, { ...info, category: existingCategory(info.category) }]))
-  }, [mealsForShopping, allRecipes, householdSize, mealPortions, existingCategory])
+    return Object.fromEntries(Object.entries(map).map(([name, info]) => {
+      const chosen = itemCategories[itemKey(name)]
+      const category = chosen && categories.some(c => c.id === chosen) ? chosen : info.category
+      return [name, { ...info, category: existingCategory(category) }]
+    }))
+  }, [mealsForShopping, allRecipes, householdSize, mealPortions, existingCategory, itemCategories, categories])
 
   const {
     meals,
@@ -200,7 +206,7 @@ export function useAppState(user: User | null, authLoading = false) {
       ;(grouped[info.category] ??= []).push({ name, amount: info.amount, isExtra: false })
     })
     extraItems.forEach(item => {
-      ;(grouped[existingCategory(item.category)] ??= []).push({ name: item.name, amount: '', isExtra: true, id: item.id })
+      ;(grouped[existingCategory(item.category)] ??= []).push({ name: item.name, amount: item.amount ?? '', isExtra: true, id: item.id })
     })
     return grouped
   }, [orderedCategories, ingredientMap, extraItems, hiddenIngredients, existingCategory])
@@ -211,7 +217,7 @@ export function useAppState(user: User | null, authLoading = false) {
     [allItemsGrouped, checkedItems]
   )
 
-  const { likelyEmptyItems, suggestedRebuys, budgetHistory, budgetSummary, monthlySummary, toggleItem, saveWeeklyList, addExtraItem, removeExtraItem, hideIngredient, restoreIngredients, clearChecked, setBudget, setWeeklySpend, logAteOut, removeAteOut } = useShoppingList(state, updateState, ingredientMap, categories)
+  const { likelyEmptyItems, suggestedRebuys, budgetHistory, budgetSummary, monthlySummary, toggleItem, saveWeeklyList, addExtraItem, removeExtraItem, updateExtraItem, setIngredientCategory, hideIngredient, restoreIngredients, clearChecked, setBudget, setWeeklySpend, logAteOut, removeAteOut } = useShoppingList(state, updateState, ingredientMap, categories)
 
   function saveRecipe(updatedRecipe: RecipeDraft) {
     return saveRecipeData(updatedRecipe)
@@ -288,7 +294,7 @@ export function useAppState(user: User | null, authLoading = false) {
     toggleFavoriteRecipe,
     deleteRecipe: handleDeleteRecipe,
     categories,
-    guessCategory: (name: string) => guessCategory(name, categories, state?.purchaseHistory),
+    guessCategory: (name: string) => guessCategory(name, categories, state?.purchaseHistory, itemCategories),
     ingredientMap,
     meals,
     savedMeals,
@@ -329,6 +335,8 @@ export function useAppState(user: User | null, authLoading = false) {
     saveWeeklyList,
     addExtraItem,
     removeExtraItem,
+    updateExtraItem,
+    setIngredientCategory,
     hideIngredient,
     restoreIngredients,
     clearChecked,

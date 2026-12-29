@@ -48,6 +48,12 @@ describe('guessCategory', () => {
     expect(guessCategory('Presentkort', DEFAULT_CATEGORIES, history)).toBe('gronsaker')
   })
 
+  it('goes by where the household put the item by hand, also in the first category', () => {
+    const history = { Mjölk: { lastBought: null, count: 2, cat: 'mejeri' } }
+    expect(guessCategory(' MJÖLK ', DEFAULT_CATEGORIES, history, { mjölk: 'gronsaker' })).toBe('gronsaker')
+    expect(guessCategory('Mjölk', DEFAULT_CATEGORIES, history, { mjölk: 'borttagen' })).toBe('mejeri')
+  })
+
   it('only returns categories that exist in the room', () => {
     const categories = [{ id: 'egen', name: 'Egen', emoji: '🛒', shelfLife: 30 }]
     expect(guessCategory('Mjölk', categories, { Mjölk: { lastBought: null, count: 1, cat: 'borttagen' } })).toBe('egen')

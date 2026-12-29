@@ -18,7 +18,7 @@ function ShoppingList() {
   )
 }
 
-const section = (heading: RegExp) => screen.getByRole('heading', { name: heading }).parentElement!
+const section = (heading: RegExp) => screen.getByRole('heading', { name: heading }).closest('section')!
 
 describe('automatic category', () => {
   beforeEach(() => {

@@ -36,6 +36,7 @@ export interface ExtraItem {
   id: string
   name: string
   category: string
+  amount?: string
   addedDuringShopping?: boolean
 }
 
@@ -113,6 +114,9 @@ export interface RoomState {
   mealPortions?: Record<string, number>
   ateOut?: AteOutEntry[]
   mealWishes?: MealWish[]
+  // Where the household has put an item by hand, keyed by its name in lower
+  // case. Wins over the category in a recipe and over the guess.
+  itemCategories?: Record<string, string>
   lastShoppingWeek?: string
 }
 
