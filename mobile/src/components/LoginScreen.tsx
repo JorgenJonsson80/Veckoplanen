@@ -1,16 +1,24 @@
-import { useState } from 'react'
-import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import * as AppleAuthentication from 'expo-apple-authentication'
 import { Button, FullScreen, Notice } from '@/components/ui'
 import { useColors } from '@/lib/theme'
 import { useApp } from '@/state/AppProvider'
 
 export function LoginScreen() {
   const c = useColors()
-  const { signIn, signInWithGoogle } = useApp()
+  const scheme = useColorScheme()
+  const { signIn, signInWithGoogle, signInWithApple } = useApp()
+  const [appleAvailable, setAppleAvailable] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState<'email' | 'google' | null>(null)
+  const [busy, setBusy] = useState<'email' | 'google' | 'apple' | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Only on iPhone and iPad
+  useEffect(() => {
+    void AppleAuthentication.isAvailableAsync().then(setAppleAvailable)
+  }, [])
 
   async function submit() {
     if (!email.trim() || !password) { setError('Fyll i e-post och lösenord.'); return }
@@ -21,10 +29,11 @@ export function LoginScreen() {
     if (message) setError(message)
   }
 
-  async function google() {
-    setBusy('google')
+  async function withProvider(provider: 'google' | 'apple') {
+    if (busy) return
+    setBusy(provider)
     setError(null)
-    const message = await signInWithGoogle()
+    const message = await (provider === 'apple' ? signInWithApple() : signInWithGoogle())
     setBusy(null)
     if (message) setError(message)
   }
@@ -39,7 +48,16 @@ export function LoginScreen() {
         <Text style={[styles.lead, { color: c.muted }]}>Logga in med samma konto som i webbappen.</Text>
 
         <View style={styles.form}>
-          <Button title="Fortsätt med Google" kind="plain" onPress={google} loading={busy === 'google'} disabled={busy === 'email'} />
+          {appleAvailable ? (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={scheme === 'dark' ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={14}
+              style={styles.appleButton}
+              onPress={() => void withProvider('apple')}
+            />
+          ) : null}
+          <Button title="Fortsätt med Google" kind="plain" onPress={() => void withProvider('google')} loading={busy === 'google'} disabled={busy !== null && busy !== 'google'} />
           <View style={styles.divider}>
             <View style={[styles.line, { backgroundColor: c.separator }]} />
             <Text style={[styles.or, { color: c.muted }]}>eller med e-post</Text>
@@ -72,7 +90,7 @@ export function LoginScreen() {
             accessibilityLabel="Lösenord"
           />
           {error ? <Notice text={error} tone="error" /> : null}
-          <Button title="Logga in" onPress={submit} loading={busy === 'email'} disabled={busy === 'google'} />
+          <Button title="Logga in" onPress={submit} loading={busy === 'email'} disabled={busy !== null && busy !== 'email'} />
         </View>
 
         <Notice text="Konto skapar du i webbappen." />
@@ -87,6 +105,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 34, fontWeight: '700', textAlign: 'center' },
   lead: { fontSize: 16, textAlign: 'center', marginBottom: 16 },
   form: { gap: 12, marginBottom: 24 },
+  appleButton: { height: 50 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
   or: { fontSize: 13 },

@@ -1,6 +1,7 @@
 // As in Expo's Supabase guide for SDK 58: expo-sqlite keeps the sign-in on the
 // phone, and Expo already has a URL global, so no polyfill is needed.
 import 'expo-sqlite/localStorage/install'
+import './webCrypto'
 import { AppState } from 'react-native'
 import { createClient } from '@supabase/supabase-js'
 

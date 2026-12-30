@@ -10,7 +10,8 @@ syns direkt i webbappen och tvärtom.
 | Handla    | Handlingslistan per kategori i butikens ordning. Tryck på en vara för att bocka av den |
 | Mer       | Rum, konto, byt rum, logga ut och länk till webbappen |
 
-Inloggning sker med Google eller med e-post och lösenord, samma konto som i webbappen.
+Inloggning sker med Apple, Google eller e-post och lösenord. Ett konto som inte är med
+i något rum går med via rumskoden, som står under Inställningar i webbappen.
 Recept, egna varor, kategorier och notiser finns bara i webbappen än så länge.
 
 ### Google-inloggning
@@ -23,6 +24,21 @@ Configuration → Redirect URLs**, så de här två behöver finnas där (utöve
 - `veckoplanen://auth` för en byggd app, till exempel via TestFlight
 
 Saknas adressen hamnar man på webbappen i inloggningsfönstret i stället för i appen.
+
+Supabase skyddar inloggningen med webbläsarens WebCrypto, som React Native saknar.
+`src/lib/webCrypto.ts` fyller i den med `expo-crypto`, annars skickas koden i klartext.
+
+### Apple-inloggning
+
+Apple-inloggningen är inbyggd i iOS och ger en token som Supabase kontrollerar direkt.
+Under **Authentication → Sign In / Providers → Apple** ska Apple vara påslaget, med
+de här under **Client IDs**:
+
+- `host.exp.Exponent` – Expo Go, som appen körs i under utvecklingen
+- appens eget bundle-id när den byggs, till exempel för TestFlight
+
+Den hemliga nyckeln behövs inte för inloggning i appen. Väljer man att dölja sin
+e-postadress blir det ett nytt konto, som går med i familjens rum med rumskoden.
 
 ## Kör appen på din telefon
 

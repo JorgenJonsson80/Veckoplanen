@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
+import * as AppleAuthentication from 'expo-apple-authentication'
+import * as Crypto from 'expo-crypto'
 import * as Linking from 'expo-linking'
 import * as WebBrowser from 'expo-web-browser'
 import type { User } from '@supabase/supabase-js'
@@ -27,6 +29,7 @@ interface AppContextValue {
   saveError: string | null
   signIn: (email: string, password: string) => Promise<string | null>
   signInWithGoogle: () => Promise<string | null>
+  signInWithApple: () => Promise<string | null>
   signOut: () => Promise<void>
   chooseRoom: (room: ChosenRoom) => void
   leaveRoom: () => void
@@ -56,6 +59,10 @@ function signInMessage(message: string): string {
   if (/invalid login credentials/i.test(message)) return 'Fel e-post eller lösenord.'
   if (/email not confirmed/i.test(message)) return 'Bekräfta din e-post först, via länken du fick.'
   if (/network|fetch/i.test(message)) return 'Ingen kontakt med servern. Kolla att telefonen är uppkopplad.'
+  if (/provider.*not enabled|unsupported provider/i.test(message)) return 'Inloggning med Apple är inte påslagen i Supabase än.'
+  const audience = /audience in id_token:\s*\[?([^\]]*)\]?/i.exec(message)
+  if (audience) return `Supabase godkänner inte app-id:t ${audience[1].trim()} för Apple-inloggning. Lägg till exakt det under Client IDs.`
+  if (/audience/i.test(message)) return `Supabase godkänner inte appen för Apple-inloggning: ${message}`
   return message
 }
 
@@ -134,6 +141,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return exchangeError ? signInMessage(exchangeError.message) : null
   }, [])
 
+  const signInWithApple = useCallback(async () => {
+    // Apple gets a hash of the nonce and Supabase the nonce itself, so a token can't be replayed
+    const nonce = Crypto.randomUUID()
+    const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce)
+    let credential: AppleAuthentication.AppleAuthenticationCredential
+    try {
+      credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+        nonce: hashedNonce,
+      })
+    } catch (err) {
+      if ((err as { code?: string }).code === 'ERR_REQUEST_CANCELED') return null
+      return 'Kunde inte logga in med Apple. Försök igen.'
+    }
+    if (!credential.identityToken) return 'Apple skickade ingen inloggning tillbaka. Försök igen.'
+    const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce })
+    if (error) {
+      console.warn('Apple sign-in failed:', error.message)
+      return signInMessage(error.message)
+    }
+    // Apple only gives the name the first time someone signs in to the app
+    const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ')
+    if (name) await supabase.auth.updateUser({ data: { full_name: name } })
+    return null
+  }, [])
+
   const leaveRoom = useCallback(() => {
     localStorage.removeItem(ROOM_KEY)
     setRoom(null)
@@ -162,8 +195,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     state: shown?.state ?? null,
     roomError: shown?.error ?? null,
     saveError: shown?.saveError ?? null,
-    signIn, signInWithGoogle, signOut, chooseRoom, leaveRoom, update, refresh,
-  }), [authReady, user, room, shown, signIn, signInWithGoogle, signOut, chooseRoom, leaveRoom, update, refresh])
+    signIn, signInWithGoogle, signInWithApple, signOut, chooseRoom, leaveRoom, update, refresh,
+  }), [authReady, user, room, shown, signIn, signInWithGoogle, signInWithApple, signOut, chooseRoom, leaveRoom, update, refresh])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
